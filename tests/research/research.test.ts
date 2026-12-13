@@ -82,12 +82,47 @@ test("wrong pack size is downgraded", async () => {
   downgraded(d, "size_mismatch", /Wrong pack or market mismatch/);
 });
 
+test("an issuer's family listing without the requested size cannot verify a retail pack", async () => {
+  const text = "Orchard Peppermint Tea Malaysia certificate for the Selangor facility.";
+  const issuer = page(text, "https://halal.gov.my/directory", "Orchard Peppermint Tea");
+  const draft = await run(deps([issuer], rows({ certification: claim({
+    proposedStatus: "Verified", passage: text, statement: "The register lists the tea.",
+  }) })));
+  assert.equal(draft.rows[0].proposedStatus, "Not checked");
+  assert.deepEqual(draft.rows[0].mismatchFlags, ["size_not_confirmed"]);
+});
+
+test("a manufacturer passage about another variant or product cannot support sourcing", async () => {
+  for (const [name, flag] of [["Lemon Tea", "variant_not_confirmed"], ["Peppermint Oil", "product_not_confirmed"]]) {
+    const title = `Orchard ${name} 20 sachets`;
+    const text = `${title} is packed in Selangor, Malaysia.`;
+    const draft = await run(deps([page(text, MFR, title)], rows({ sourcing: claim({ passage: text }) })));
+    downgraded(draft, flag);
+  }
+});
+
 test("wrong market is downgraded", async () => {
   const text = "Orchard Peppermint Tea 20 sachets is sold in the United Kingdom only.";
   const d = await run(deps([page(text, "https://www.orchard.example/uk")], rows({ sourcing: claim({ passage: text }) })));
   downgraded(d, "market_mismatch", /Wrong pack or market mismatch/);
   const d2 = await run(deps([page(PASSAGE.replace(", Malaysia", ""), "https://orchard.co.uk/tea")], rows({ sourcing: claim({ passage: PASSAGE.replace(", Malaysia", "") }) })));
   downgraded(d2, "market_mismatch");
+});
+
+test("a Malaysia-only page cannot establish a pack sold in another market", async () => {
+  const result = await runResearch({ ...pack, market: "GB" },
+    deps([page(PASSAGE)], rows({ sourcing: claim() })));
+  assert.ok(result.ok);
+  downgraded(result.draft, "market_not_confirmed");
+});
+
+test("brand prefixes and marketplace subdomains do not establish manufacturer authorship", async () => {
+  for (const host of ["orchardreseller.example", "orchard.marketplace.example"]) {
+    const draft = await run(deps([page(PASSAGE, "https://" + host)], rows({ sourcing: claim() })));
+    downgraded(draft, "unsupported_source_role");
+  }
+  const draft = await run(deps([page(PASSAGE, "https://shop.orchard.com.my")], rows({ sourcing: claim() })));
+  assert.equal(sourcing(draft).proposedStatus, "Manufacturer claim");
 });
 
 test("carton evidence is not used for an individual retail pack", async () => {

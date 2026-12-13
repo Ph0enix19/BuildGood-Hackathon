@@ -43,7 +43,7 @@ function context(source: Source, passage: string) {
 }
 
 /** Returns a reason when the source cannot support a claim about this exact retail pack. */
-function identityProblem(pack: PackIdentity, source: Source, passage: string, topic: string): [string, string] | null {
+function identityProblem(pack: PackIdentity, source: Source, passage: string): [string, string] | null {
   const ctx = context(source, passage);
   const wantSizes = quantities(pack.size), haveSizes = quantities(ctx);
   const clash = haveSizes.some(h => wantSizes.some(w => w.family === h.family))
@@ -58,11 +58,20 @@ function identityProblem(pack: PackIdentity, source: Source, passage: string, to
   if (!ctx.includes(own) && (foreignWords.length || (FOREIGN_TLDS.includes(tld) && tld !== ownTld))) {
     return ["market_mismatch", `Wrong pack or market mismatch: the source relates to another market, not ${countryName(pack.market)}.`];
   }
+  if (!ctx.includes(own) && tld !== ownTld) {
+    return ["market_not_confirmed", "The source does not identify the requested market."];
+  }
   if (!hasAll(norm(`${ctx} ${source.url}`), pack.brand)) {
     return ["brand_not_named", "The cited passage and source title do not name the requested brand."];
   }
-  if (topic === "certification" && !hasAll(ctx, pack.variant)) {
-    return ["variant_not_confirmed", "The certification source does not name the requested variant."];
+  if (!hasAll(ctx, pack.variant)) {
+    return ["variant_not_confirmed", "The source does not name the requested variant."];
+  }
+  if (!hasAll(ctx, pack.name)) {
+    return ["product_not_confirmed", "The source does not name the requested product."];
+  }
+  if (!wantSizes.length || !wantSizes.every(w => haveSizes.some(h => w.family === h.family && w.value === h.value))) {
+    return ["size_not_confirmed", "The cited passage and source title do not confirm the requested pack size."];
   }
   return null;
 }
@@ -92,7 +101,7 @@ export function validateRow(p: ProposedRow, pack: PackIdentity, sources: Source[
   if (RULING.test(statement) || RULING.test(scope)) {
     return fail("ruling_or_score", "The proposed wording contained a religious ruling or score, which this tool never issues.");
   }
-  const mismatch = identityProblem(pack, source, passage, topic);
+  const mismatch = identityProblem(pack, source, passage);
   if (mismatch) return fail(mismatch[0], mismatch[1]);
   if (p.conflict) return fail("conflicting_evidence", "Retrieved sources conflict on this topic. A reviewer must resolve it.");
   if (topic === "certification" && sources.some(s => s.sourceRole !== "third_party" && hasAll(norm(s.fetchedText), pack.brand) && NEGATIVE_CERT.test(s.fetchedText))) {

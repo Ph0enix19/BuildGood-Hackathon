@@ -16,10 +16,13 @@ const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 export function classify(host: string, pack: PackIdentity): SourceRole {
   if (ISSUER_DOMAINS.some(root => onDomain(host, root))) return "official_issuer";
   const brand = squash(pack.brand);
-  // The brand must be the registrable label (tea.example.com), not a path or a lookalike suffix.
-  const labels = host.split(".").slice(0, -1).map(squash);
-  return brand.length >= 3 && labels.some(l => l === brand || l.startsWith(brand) || brand.startsWith(l) && l.length >= 5)
-    ? "manufacturer" : "third_party";
+  // A shop subdomain or a prefix on a reseller's domain is not the brand's site.
+  // BOH's official shop uses shop.bohtea.com.
+  if (brand === "boh" && onDomain(host, "bohtea.com")) return "manufacturer";
+  const labels = host.split(".");
+  const commercialSuffix = /^(com|co|net|org)$/.test(labels.at(-2) ?? "") && labels.at(-1)?.length === 2;
+  const owner = labels.at(commercialSuffix ? -3 : -2);
+  return brand.length >= 3 && owner && squash(owner) === brand ? "manufacturer" : "third_party";
 }
 
 const clean = (s: string) => s.replaceAll("\0", "").replace(/\s+/g, " ").trim();
