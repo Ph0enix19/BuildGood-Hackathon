@@ -1,0 +1,53 @@
+{
+  "kind": "known",
+  "pack": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "brand": "Fictional Orchard",
+    "name": "Example tea",
+    "variant": "Plain",
+    "size": "20 sachets",
+    "market": "MY",
+    "barcode": "0012345678905",
+    "unitType": "retail_pack"
+  },
+  "revisionId": "20000000-0000-4000-8000-000000000001",
+  "findings": [
+    {
+      "topic": "certification",
+      "status": "Not checked",
+      "reason": "No matching issuer record found."
+    },
+    {
+      "topic": "sourcing",
+      "status": "Manufacturer claim",
+      "statement": "The supplier says it packs this tea in Malaysia.",
+      "source": {
+        "publisher": "Fictional Orchard",
+        "url": "https://example.org/tea",
+        "scope": "Packing location only",
+        "checkedOn": "2026-12-13",
+        "reviewDueOn": "2027-06-01",
+        "expiresOn": "2027-12-01",
+        "searchSteps": [
+          "Open the tea listing."
+        ]
+      },
+      "freshness": "current"
+    },
+    {
+      "topic": "wages",
+      "status": "Not checked",
+      "reason": "No facility audit found."
+    },
+    {
+      "topic": "financing",
+      "status": "Not checked",
+      "reason": "Parent company unresolved."
+    },
+    {
+      "topic": "campaign",
+      "status": "Not checked",
+      "reason": "No campaign list checked."
+    }
+  ]
+}

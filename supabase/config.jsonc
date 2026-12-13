@@ -1,0 +1,10 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "buildgood-pilot",
+  "api": { "port": 54321, "auto_expose_new_tables": false },
+  "db": {
+    "port": 54322,
+    "major_version": 17,
+    "seed": { "enabled": false }
+  }
+}

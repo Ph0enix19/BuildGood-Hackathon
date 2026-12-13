@@ -2,7 +2,7 @@
 
 **AI research is a core requirement.** When an iftar shopper requests research on an unknown pack, Tavily finds sources and Gemini drafts five findings. A human reviewer checks the evidence and publishes a signed card. The next shopper can scan the same pack and see the reviewed findings.
 
-**Status.** This repository contains the plan and original research. Application work has yet to start. The team chose Next.js, Supabase and a reviewer dashboard. This plan takes priority over conflicting scope in the original proposals.
+**Status.** The first backend milestone runs locally with Next.js and Supabase Postgres. See the [local demo and setup](BACKEND.md) and [shared contracts](INTERFACES.md). The shopper screens, research provider, reviewer dashboard and publication flow still need integration. This plan takes priority over conflicting scope in the original proposals.
 
 ## Start here
 
