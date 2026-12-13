@@ -350,3 +350,50 @@ test("untrusted shopper fields and unsafe model gap reasons are neutralized", as
   assert.equal(wages.proposedStatus, "Not checked");
   assert.deepEqual(wages.mismatchFlags, ["unsafe_reason"]);
 });
+
+test("zero-width spaces and product-page pack size lists still match verbatim excerpts while cartons stay rejected", async () => {
+  const spritzerPack: PackIdentity = {
+    brand: "Spritzer", name: "Natural Mineral Water", variant: "Natural", size: "1250 ml",
+    market: "MY", barcode: "9556145116157", unitType: "retail_pack",
+  };
+  const liveLikeText = "Spritzer \u200b Natural Mineral Water\u200b Truly a gift of nature, Spritzer Natural Mineral Water is extracted 420ft underground from pure and clean natural water sources, which explains why Spritzer is rich in minerals. Hygienically filtered and bottled in accordance to international standards for your peace of mind, it’s time tohydrate with Spritzer.\u200b Potassium 2.4mg/L Calsium 31.0mg/L Sodium 9.9mg/L Magnesium 2.7mg/L Silica 60mg/L Bicarbonate 104mg/L Sulphate 4.9mg/L Chloride 2mg/L Naturally Rich In Silica Certified Halal Made with Recycled Plastic 100% Recyclable From Cap To Bottle Available Pack Sizes 250ml 350ml Rimba 365ml 550ml 550ml (Label Free) 750ml 1250ml 1250ml (Label Free) 6L 9.5L";
+  const cartonText = "Spritzer Natural Mineral Water (1250ML X 12) Buy Spritzer Natural Mineral Water 1.25L online Malaysia.";
+  const res = await runResearch(spritzerPack, {
+    today: () => TODAY,
+    search: async req => (req.includeDomains?.includes("spritzer.com.my") ? [
+      page(liveLikeText, "https://www.spritzer.com.my/our-product/spritzer-natural-mineral-water", "Spritzer® Natural Mineral Water - Silica-Rich & NSF-Certified"),
+      page(cartonText, "https://shop.spritzer.com.my/product/17/spritzer-natural-mineral-water-1250ml-x-12", "Spritzer Natural Mineral Water (1250ML X 12)"),
+    ] : []),
+    extract: async () => rows({
+      sourcing: {
+        proposedStatus: "Manufacturer claim",
+        sourceId: "s1",
+        passage: "Spritzer Natural Mineral Water is extracted 420ft underground from pure and clean natural water sources",
+        statement: "Spritzer states its Natural Mineral Water is extracted 420ft underground from natural water sources.",
+        scope: "Spritzer Natural Mineral Water 1250 ml water source",
+      },
+      certification: {
+        proposedStatus: "Verified",
+        sourceId: "s1",
+        passage: "Naturally Rich In Silica Certified Halal Made with Recycled Plastic",
+        statement: "Spritzer states on its product page that Natural Mineral Water is Certified Halal.",
+        scope: "Manufacturer website statement for Spritzer Natural Mineral Water 1250 ml",
+      },
+      wages: {
+        proposedStatus: "Manufacturer claim",
+        sourceId: "s2",
+        passage: cartonText,
+        statement: "Spritzer lists carton delivery in Malaysia.",
+        scope: "Carton listing",
+      },
+    }),
+  });
+  assert.ok(res.ok);
+  const srcRow = res.draft.rows.find(r => r.topic === "sourcing")!;
+  const certRow = res.draft.rows.find(r => r.topic === "certification")!;
+  const wagesRow = res.draft.rows.find(r => r.topic === "wages")!;
+  assert.equal(srcRow.proposedStatus, "Manufacturer claim");
+  assert.equal(certRow.proposedStatus, "Manufacturer claim");
+  assert.equal(wagesRow.proposedStatus, "Not checked");
+  assert.deepEqual(wagesRow.mismatchFlags, ["carton_evidence"]);
+});
