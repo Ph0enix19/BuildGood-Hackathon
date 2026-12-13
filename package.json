@@ -1,0 +1,16 @@
+{
+  "name": "buildgood",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --conditions=react-server --test tests/*.test.ts",
+    "test:db": "tsx --conditions=react-server --test tests/database/*.test.ts",
+    "worker:once": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/worker.ts"
+  }
+}

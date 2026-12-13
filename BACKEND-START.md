@@ -1,0 +1,29 @@
+# Backend kickoff prompt
+
+Paste the text below into a coding agent with access to this checkout.
+
+```text
+You are the backend engineer for our three-person BuildGood app. CONTINUE mode. Implement the first working backend milestone now. Read README.md, INTERFACES.md, GLOSSARY.md and the local AUDIT.md if present. Check git status first. Preserve existing work, including untracked files. The older HTML proposals do not set sprint scope.
+
+Your first goal is a working loop. A shopper looks up a pack, requests research twice and gets one receipt. The AI teammate can submit a private draft. The shopper sees progress but cannot read the draft. A known pack returns its current card without calling a provider.
+
+1. Set up Next.js App Router with TypeScript, npm and src/ in this existing repository. Keep the current Git history and documents. If the generator refuses the nonempty directory, scaffold in a temporary sibling and copy only missing project files. Use a minimal page for a phone preview. Add .env.example with placeholders, a lockfile, run instructions, type checking and tests. Never print credentials or put private keys in client code.
+
+2. Make src/contracts.ts and clearly fictional test fixtures the first handoff. Include runtime validation and inferred types for PackIdentity, lookup responses, request input and receipt, ResearchDraft, worker result, review actions and signed download. Show the exact imports and example JSON to both teammates as soon as these pass type checking. Continue implementing without waiting for them. Update INTERFACES.md to match actual choices. Mark future routes as planned.
+
+Use these decisions where examples conflict.
+* PackIdentity includes brand, name, variant, size, market, barcode and unitType "retail_pack". Keep barcodes as strings. Remove spaces and hyphens only. Preserve leading zeros. Validate check digits for EAN-8, UPC-A and EAN-13. Reject 14-digit input as unsupported for this pilot. Include complete identity in every choice.
+* Require exactly one row for each of certification, sourcing, wages, financing and campaign. Allow only "Verified", "Manufacturer claim" and "Not checked". A gap requires a reason. Include optional expiresOn, reviewDueOn and searchSteps in public sources. Derive current, expired or review_overdue at read time without modifying signed data.
+* The third teammate implements researchPack(pack) in src/research/. Agree on a typed success or failure result. Drafts carry draftOrigin, private source IDs, titles, publishers, URLs, domains, source roles, dates, queries and fetched text. Rows carry a topic, proposed status, statement, source reference, passage, scope, dates, mismatch flags and reason as appropriate. Keep draft data out of public responses. Use an injected fake only for tests. Never create a fake published card in production.
+* For the frontend verifier, choose canonicalJson, digestHex and signatureBase64. Hash RFC 8785 UTF-8 bytes with SHA-256. Sign the raw digest with Ed25519. Share the public key as 64 lowercase hex characters separately. Keep nextRevisionUrl outside the signed bytes. Provide one disposable signed test fixture and a modified copy.
+
+3. Add a local Supabase migration for packs, reviewers, research_jobs, research_drafts and immutable revisions. Enforce public and sandbox separation with scoped relationships. Enable row level security. Deny direct client writes and private reads. Restrict privileged database functions to the intended server role. Derive reviewer scope from a verified session and database role, never request input. Keep service credentials server-side. Seed fictional examples only in local tests or the judge sandbox.
+
+4. Implement GET /api/lookup by barcode and market, name and market, or selected pack ID. Return known, choose or unknown using only published public packs. GET /api/examples lists only real published examples. Invalid input returns 400 and storage failure returns 503. Implement POST /api/requests and GET /api/requests/{receipt}. A scan alone never queues research. Rate-limit submissions. Use an atomic database operation and a partial unique index on scope, normalized barcode and market for pending, researching, awaiting_review and needs_attention. Concurrent duplicates must reuse one random receipt with at least 128 bits of entropy. Return a card link for a published pack. Allow a new request after rejection. Public status returns only receipt, status and a card link when published.
+
+5. Implement a server-only job runner that claims a job atomically, calls the injected researchPack function and stores its validated result privately. Use an expiring lease and attempt token so an old worker cannot overwrite a newer attempt. Support a one-job local command for integration. Document how the worker will run in the chosen deployment. Missing providers or timeouts must leave a recoverable job. Do not implement Tavily, Gemini, the shopper screens, dashboard or independent verifier. Those belong to teammates.
+
+6. Run type checks, tests and a production build. Exercise the migration against local Supabase if available. Test leading zeros, invalid codes, ambiguous sizes, expiry, parallel duplicate requests, private and sandbox isolation, lease recovery and draft redaction. Prove a known lookup makes zero provider calls. Distinguish database tests from mocked tests. If local dependencies fail, complete all independent work and report the exact blocker. Never reset a shared database, publish, push or deploy without permission.
+
+Stop at this milestone. Report files changed, commands and results, missing configuration, a reproducible local demo and a short handoff for each teammate. List protected review, retry, publish, reject, signed history and an HTTPS preview as the next milestone. For publication and rejection, plan a single transaction with consistent row locks, a null-safe expected revision check and HTTP 409 on stale decisions.
+```
