@@ -7,10 +7,11 @@ type Row = ResearchDraft["rows"][number];
 const TOPICS = Topic.options;
 
 export const norm = (s: string) => s.normalize("NFKC").toLowerCase()
+  .replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "")
   .replace(/[\u2018\u2019\u201c\u201d]/g, "'").replace(/\s+/g, " ").trim();
 
 const INJECTION = /ignore (?:all |any |the )?(?:prior|previous|above|earlier) |disregard (?:all |the )?(?:prior|previous|above|earlier|your)|system prompt|new instructions|you are now|override (?:the )?(?:rules|instructions)|\b(?:output|return|respond with|mark(?: this)? as) [^.]{0,40}\b(?:verified|certified)\b/i;
-const RULING = /\b(?:is|are|was|deemed|declared|considered|ruled)\s+(?:\w+\s+)?(?:halal|haram|permissible|impermissible|forbidden|syubhah|mashbooh|ethical|unethical)\b|\bfatwa\b|\b(?:ethical|halal|trust) score\b|\b\d+(?:\.\d+)?\s*\/\s*(?:5|10|100)\b/i;
+const RULING = /\b(?:is|are|was|deemed|declared|considered|ruled)\s+(?:(?!(?:certified|registered|listed)\b)\w+\s+)?(?:halal|haram|permissible|impermissible|forbidden|syubhah|mashbooh|ethical|unethical)\b|\bfatwa\b|\b(?:ethical|halal|trust) score\b|\b\d+(?:\.\d+)?\s*\/\s*(?:5|10|100)\b/i;
 const CARTON = /\b(?:[2-9]|\d{2,})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g)\b|\b\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g)\s*[x×]\s*(?:[2-9]|\d{2,})\b|\b(?:pack|box|tray|shrink|bundle) of (?:[2-9]|\d{2,})\s*(?:bottles?|cans?|packs?|boxes?|cartons?|units?|pcs)\b|\b(?:carton|master case|outer case|case of \d+|cases of \d+|wholesale|bulk (?:pack|buy|order)|multi-?pack|pallet|\d+\s*(?:x|\u00d7)\s*\d+\s*(?:pcs|packs|boxes|cartons|units))\b/i;
 const NEGATIVE_CERT = /\b(?:revoked|suspended|withdrawn|cancell?ed|rescinded|not (?:halal )?certified|certificate (?:has )?expired)\b/i;
 const FOREIGN: Record<string, string[]> = {
@@ -44,7 +45,7 @@ function hasAll(haystack: string, phrase: string) {
 /** Window of text around the cited passage, so identity checks see neighbouring pack details. */
 function context(source: Source, passage: string) {
   const text = norm(source.fetchedText), at = text.indexOf(norm(passage));
-  const near = at < 0 ? passage : text.slice(Math.max(0, at - 250), at + norm(passage).length + 250);
+  const near = at < 0 ? passage : text.slice(Math.max(0, at - 700), at + norm(passage).length + 700);
   return norm(`${source.title} ${near}`);
 }
 

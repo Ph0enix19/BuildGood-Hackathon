@@ -40,7 +40,7 @@ export function classify(host: string, pack: PackIdentity): SourceRole {
   return brand.length >= 3 && owner && squash(owner) === brand ? "manufacturer" : "third_party";
 }
 
-const clean = (s: string) => s.replaceAll("\0", "").replace(/\s+/g, " ").trim();
+const clean = (s: string) => s.replaceAll("\0", "").replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, "").replace(/\s+/g, " ").trim();
 
 /** Turn search hits into numbered private sources. Skips unusable URLs and empty text. */
 export function buildSources(hits: { hit: SearchHit; query: string }[], pack: PackIdentity, today: string): Source[] {
