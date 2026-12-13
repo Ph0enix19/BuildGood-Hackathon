@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss/preflight.css" layer(base);
 
 @font-face {
   font-family: "Inter:Medium";
@@ -1558,4 +1558,50 @@ blockquote small {
   .camera {
     padding-top: 180px;
   }
+}
+
+/* Real receipts, URLs and source passages can exceed the width of a phone. */
+.content, .sheet, .record, .row-top {
+  overflow-wrap: anywhere;
+}
+.matches article > div, .evidence-row, .form-grid label, .barcode-input input {
+  min-width: 0;
+}
+.product-card > div:last-child {
+  height: auto;
+  grid-column: 1 / -1;
+}
+.camera {
+  height: auto;
+  padding: clamp(24px, 14dvh, 180px) 24px 122px;
+  justify-content: center;
+}
+.camera-copy p {
+  color: #fff;
+}
+.button:disabled, .evidence-row:disabled {
+  cursor: default;
+}
+.button:disabled {
+  opacity: .65;
+}
+a.button, .record .text-link {
+  display: block;
+}
+a.button {
+  text-align: center;
+}
+summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+details blockquote {
+  white-space: pre-wrap;
+  max-height: 18rem;
+  overflow: auto;
+}
+[role="alert"]:not(:empty) {
+  margin-block: 12px;
+  border-left: 3px solid #ba732d;
+  padding-inline: 12px;
 }

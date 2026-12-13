@@ -1,5 +1,7 @@
 node_modules/
 .next/
+/public/assets/
+/public/fonts/
 next-env.d.ts
 .vercel/
 out/

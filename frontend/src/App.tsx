@@ -1,5 +1,8 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
 
+// Only the standalone Vite design mode mounts the prototype routes below.
+// Connected.tsx and Review.tsx reuse the same controls with the real API.
+const Prototype = createContext("");
 const PRODUCT_IMAGE = "/assets/43072199ba4db11a.png";
 const ALT_ONE = "/assets/f5b936f96151b05e.png";
 const ALT_TWO = "/assets/8500f79343bb9d68.png";
@@ -48,7 +51,7 @@ type Theme = "light" | "dark";
 type Sheet = "evidence" | "alternatives" | null;
 
 function go(path: string) {
-  if (`${window.location.pathname}${window.location.search}` === path) return;
+  if (location.pathname + location.search + location.hash === path) return;
   window.scrollTo(0, 0);
   window.history.pushState({}, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
@@ -80,10 +83,13 @@ function AppBar({
   );
 }
 
-function BottomNav({ barcode = BARCODE }: { barcode?: string }) {
+function BottomNav() {
+  const prototype = useContext(Prototype);
+  const card = prototype || sessionStorage.getItem("barakah-card") || "/manual";
+  const receipt = sessionStorage.getItem("barakah-receipt");
   const path = window.location.pathname;
   const cardActive =
-    /^\/p\/[^/]+(?:\/integrity)?$/.test(path) || path === "/manual" || path === "/request";
+    /^\/p\/[^/]+(?:\/integrity)?$/.test(path) || path === "/manual" || (!!prototype && path === "/request");
   const historyActive = path.endsWith("/history");
   const item = (href: string, icon: string, activeIcon: string, label: string, active: boolean) => (
     <button className={active ? "active" : ""} onClick={() => go(href)}>
@@ -95,14 +101,16 @@ function BottomNav({ barcode = BARCODE }: { barcode?: string }) {
   );
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
-      {item(`/p/${barcode}`, icons.card, icons.cardActive, "Card", cardActive)}
-      {item(`/p/${barcode}/history`, icons.history, icons.historyActive, "History", historyActive)}
-      <button className={path === "/scan" ? "scan active" : "scan"} onClick={() => go("/scan")}>
+      {item(card, icons.card, icons.cardActive, "Card", cardActive)}
+      {prototype ? item(card + "/history", icons.history, icons.historyActive, "History", historyActive) :
+        item(receipt ? "/request#" + receipt : "/request", icons.history, icons.historyActive, "Receipt", path === "/request")}
+      <button className={path === "/scan" ? "scan active" : "scan"} aria-label="Product lookup" onClick={() => go("/scan")}>
         <span className="scan-orb">
           <AssetIcon src={icons.raisedScan} className="flattened-scan" />
         </span>
       </button>
-      {item("/flag", icons.flag, icons.flagActive, "Flag", path === "/flag")}
+      {prototype ? item("/flag", icons.flag, icons.flagActive, "Flag", path === "/flag") :
+        item("/review", icons.flag, icons.flagActive, "Review", path === "/review")}
       {item("/about", icons.about, icons.aboutActive, "About", path === "/about")}
     </nav>
   );
@@ -171,14 +179,16 @@ function Button({
   kind = "primary",
   onClick,
   type = "button",
+  disabled = false,
 }: {
   children: ReactNode;
   kind?: "primary" | "secondary" | "link";
   onClick?: () => void;
   type?: "button" | "submit";
+  disabled?: boolean;
 }) {
   return (
-    <button type={type} className={`button ${kind}`} onClick={onClick}>
+    <button type={type} disabled={disabled} className={`button ${kind}`} onClick={onClick}>
       {children}
     </button>
   );
@@ -590,9 +600,7 @@ function Request() {
             <h2>Sources found · awaiting review</h2>
             <div className="progress">
               <AssetIcon
-                src={
-                  i === 0 ? icons.timelineGreen : i === 2 ? icons.timelineRed : icons.timelineGray
-                }
+                src={icons.timelineGreen}
                 className="timeline-dot"
               />
               <i />
@@ -873,7 +881,7 @@ function About({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void
           </p>
         </section>
         <section className="guidance">
-          ◇ <strong>Scores are research guidance, not a religious ruling or certification</strong>
+          <strong>Each finding covers one question. This card gives no religious ruling.</strong>
         </section>
         <section className="method-card">
           <h2>What we check</h2>
@@ -902,25 +910,19 @@ function About({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void
           <StatusExplain
             badge="Manufacturer claim"
             tone="amber"
-            text="The manufacturer said it; we haven’t verified it independently."
+            text="The manufacturer made the statement. We have no independent confirmation."
           />
           <StatusExplain
             badge="Not checked"
             tone="gray"
             text="We haven’t reviewed enough relevant evidence to make a finding."
           />
-          <StatusExplain
-            badge="Disputed"
-            tone="red"
-            text="Someone has challenged the evidence, and a reviewer is looking at it."
-          />
         </section>
         <section className="method-card">
           <h2>What the public record proves</h2>
           <p>
-            Each published card has a digital fingerprint and a publisher signature. When that
-            fingerprint is added to a public chain, anyone can compare it with the report to check
-            whether it changed. It doesn’t prove the claims themselves are true.
+            BuildGood signs each revision. You can check the signed download for changes.
+            Read the source to judge the evidence.
           </p>
         </section>
       </div>
@@ -1023,7 +1025,11 @@ function App() {
         </div>
       </Page>
     );
-  return <div className={theme}>{route}</div>;
+  return <Prototype.Provider value={`/p/${BARCODE}`}><div className={theme}>
+    <p role="status">Design preview only. All products and decisions are illustrative.</p>
+    {route}
+  </div></Prototype.Provider>;
 }
 
+export { About, AppBar, AssetIcon, Badge, Button, Info, Intro, Page, go, icons, type Theme };
 export default App;

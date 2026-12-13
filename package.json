@@ -7,10 +7,12 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "predev": "node scripts/frontend-assets.mjs",
     "dev": "next dev",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
     "frontend:preview": "npm --prefix frontend run preview",
+    "prebuild": "node scripts/frontend-assets.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
@@ -34,6 +36,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "supabase": "^3.6.0",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }
