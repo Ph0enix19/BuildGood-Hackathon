@@ -61,7 +61,7 @@ Rules:
 - The source must be about the exact brand, product, variant, size and market given. If it concerns another size, a carton, another variant or another market, use "Not checked".
 - Never give a religious ruling, never say a product is or is not halal or permissible, and never give any ethical score. Only report what a named source says.
 - Set expiresOn (YYYY-MM-DD) only when the source states an expiry date. Set conflict true if sources disagree on the topic.
-- Respond with JSON only.`;
+- Respond with JSON only, shaped as {"rows": [ ...five row objects... ]}.`;
 
 const Item = z.object({
   topic: Topic, proposedStatus: z.enum(["Verified", "Manufacturer claim", "Not checked"]),

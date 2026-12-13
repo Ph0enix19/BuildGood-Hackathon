@@ -34,7 +34,9 @@ export async function runResearch(pack: PackIdentity, deps: Deps = defaultDeps):
 
     let proposed: ExtractionOutput["rows"] = [];
     if (sources.length) {
-      const out = ExtractionOutput.safeParse(await deps.extract(pack, sources, signal));
+      const raw = await deps.extract(pack, sources, signal);
+      // Models sometimes return the bare array instead of { rows }.
+      const out = ExtractionOutput.safeParse(Array.isArray(raw) ? { rows: raw } : raw);
       if (!out.success) throw new ResearchError("invalid_response", "The extraction did not match the required structure.");
       proposed = out.data.rows.filter((r, i, all) => all.findIndex(x => x.topic === r.topic) === i) as typeof proposed;
     }

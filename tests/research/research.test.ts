@@ -202,3 +202,8 @@ test("provider modules report missing credentials without calling the network", 
     if (saved.g) process.env.GEMINI_API_KEY = saved.g;
   }
 });
+
+test("a bare array from the model is accepted as the rows", async () => {
+  const d = await run(deps([page(PASSAGE)], rows({ sourcing: claim() }).rows));
+  assert.equal(sourcing(d).proposedStatus, "Manufacturer claim");
+});
