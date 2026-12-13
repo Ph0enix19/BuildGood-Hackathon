@@ -1,13 +1,15 @@
 import "server-only";
 import { z } from "zod";
-import { PackIdentity, WorkerResult, type ResearchPack } from "@/contracts";
+import { PackIdentity, WorkerResult, type Receipt, type ResearchPack } from "@/contracts";
 import { query } from "./db";
 
 const Claim = z.strictObject({ jobId: z.uuid(), attemptToken: z.uuid(), pack: PackIdentity });
 type Claim = z.infer<typeof Claim>;
 
-export async function claimJob() {
-  const [{ claim }] = await query("select buildgood.claim_job() as claim");
+export async function claimJob(receipt?: Receipt) {
+  const [{ claim }] = receipt === undefined
+    ? await query("select buildgood.claim_job() as claim")
+    : await query("select buildgood.claim_job($1::text) as claim", [receipt]);
   return claim === null ? null : Claim.parse(claim);
 }
 
@@ -37,9 +39,9 @@ async function research(pack: PackIdentity, provider: ResearchPack, timeoutMs: n
   }
 }
 
-export async function runOne(provider: ResearchPack, timeoutMs = 60_000) {
-  const claim = await claimJob();
+export async function runOne(provider: ResearchPack, options: { receipt?: Receipt; timeoutMs?: number } = {}) {
+  const claim = await claimJob(options.receipt);
   if (!claim) return "idle";
-  const result = await research(claim.pack, provider, timeoutMs);
+  const result = await research(claim.pack, provider, options.timeoutMs ?? 60_000);
   return finishJob(claim, result);
 }

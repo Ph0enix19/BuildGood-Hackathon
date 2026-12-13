@@ -1,17 +1,6 @@
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
-import type { ResearchPack } from "@/contracts";
 import { closeDatabase } from "@/server/db";
+import { provider } from "@/server/provider";
 import { runOne } from "@/server/worker";
-
-const provider: ResearchPack = async pack => {
-  const entry = pathToFileURL(resolve("src/research/index.ts")).href;
-  const module = await import(entry).catch(() => null);
-  if (typeof module?.researchPack !== "function") {
-    return { ok: false, code: "provider_unavailable", reason: "Cannot load the research module." };
-  }
-  return module.researchPack(pack);
-};
 
 try {
   console.log(await runOne(provider));

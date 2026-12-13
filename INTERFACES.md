@@ -21,6 +21,7 @@ import {
 | `GET /api/examples` | The server returns `{"examples":[]}` until a reviewer publishes real cards. Entries contain the complete pack and its ID. |
 | `POST /api/requests` | Send the full [request](tests/fixtures/fictional/request.json) as `application/json`. Read the [pending response](tests/fixtures/fictional/pending.json) or open the existing card when the status is `published`. |
 | `GET /api/requests/{receipt}` | The response contains only the receipt and status. A published receipt also includes `cardUrl`. |
+| `POST /api/review/{packId}/retry` | A public reviewer can retry a failed job. Send a Supabase bearer token and a `RetryAction` body with `jobId`. Success returns HTTP 202 with `{"status":"pending"}`. |
 
 Use this fictional request body for local tests.
 
@@ -44,6 +45,8 @@ A request returns the same 48 character receipt and `statusUrl` while its status
 ```json
 {"receipt":"abababababababababababababababababababababababab","status":"published","cardUrl":"/api/lookup?packId=10000000-0000-4000-8000-000000000001"}
 ```
+
+The server schedules research after a pending submission or a successful retry. Poll the original receipt for progress. Retry requires a matching public pack and a job in `needs_attention`. It returns 401 for a missing authorization header, 403 for a caller without public reviewer access and 409 if the job cannot be retried. Sandbox accounts cannot start live research.
 
 Each card has exactly one finding per topic. A "Not checked" finding needs a reason. "Verified" and "Manufacturer claim" findings need a statement and a public source. A source includes its publisher, URL, scope and `checkedOn`. It can include `expiresOn`, `reviewDueOn` and `searchSteps` as an ordered list of strings. Dates use YYYY-MM-DD and remain current through the stated UTC day.
 
@@ -85,7 +88,6 @@ These routes are outside the first milestone. Reviewer routes will require a ver
 | Planned route | Contract |
 | --- | --- |
 | `GET /api/review` and `GET /api/review/{packId}` | List jobs and open a private draft in the reviewer's scope. |
-| `POST /api/review/{packId}/retry` | Send `RetryAction` with the job ID. Retry a job that needs attention. |
 | `POST /api/review/{packId}/publish` | Send `PublishAction` with draft ID, expected revision, reason and five findings. |
 | `POST /api/review/{packId}/reject` | Send `RejectAction` with draft ID, expected revision and reason. |
 | `GET /api/revisions/{id}` | Return the original `SignedDownload` and its separate successor link. |

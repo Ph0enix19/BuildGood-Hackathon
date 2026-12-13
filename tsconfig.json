@@ -22,6 +22,10 @@
       }
     ],
     "paths": {
+      "@buildgood/*": [
+        "./src/*/index.ts",
+        "./src/server/*-unavailable.ts"
+      ],
       "@/*": [
         "./src/*"
       ]
