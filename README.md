@@ -1,14 +1,49 @@
-# BuildGood Moonshot team plan
+# Barakah Scan
 
-When an iftar shopper scans or enters an unknown retail pack, Tavily searches official issuer registers and manufacturer pages, and Gemini extracts five structured evidence rows. Deterministic citation validation rejects fabricated IDs, missing passages, wrong pack sizes, cartons, wrong markets, expired records, prompt injection and rulings. A human reviewer inspects each cited passage beside the fetched source text, edits wording or scope and publishes an Ed25519-signed evidence card. The next shopper scans the same barcode and immediately opens the reviewed card without another AI call.
+**Verifiable, human-reviewed grocery evidence cards for Muslim shoppers, built for the BuildGood Ramadan Global Buildathon Moonshot track.**
 
-The integrated Next.js app runs on port 3000 and deploys to Vercel at `https://buildgood-eight.vercel.app`. Read [DEMO.md](DEMO.md) for the readiness table, physical product checklist, 4-minute demo script, failure recovery and submission checklist.
+Live application: `https://buildgood-eight.vercel.app`
 
-## Start here
+## The problem
 
-### Run the complete local rehearsal
+When a Muslim shopper picks up a packaged drink or snack before iftar, basic questions are hard to answer reliably: Which halal issuer actually covers this exact bottle or pack size? Where does the manufacturer say the ingredients or water come from? Is there any public wage audit, corporate financing record, or campaign match? Existing lookup tools rely on crowd-edited databases that mix pack sizes, outer shipping cartons, outdated certificates, and opaque scores.
 
-Use Node.js 24 and [local Docker Postgres](BACKEND.md#local-setup) on port 54322. Run these commands at the repository root in a checkout without hosted secrets:
+## How Barakah Scan works
+
+Barakah Scan treats one exact retail pack as the unit of truth and turns one shopper's question into a reusable, cryptographically verifiable evidence record for the next shopper:
+
+1. **Scan or look up an exact retail pack.** Shoppers scan an EAN-8 or EAN-13 barcode with their phone camera using `@zxing/library`, confirm leading zeros for 12-digit UPC-A codes, or search by barcode or product name with a two-letter market code. A scan alone never triggers AI research.
+2. **Request research once with atomic deduplication.** When no reviewed card exists, a shopper submits the printed pack identity (`brand`, `name`, `variant`, `size`, `market`, `barcode`). Postgres enforces a partial unique index across open jobs so repeat or concurrent submissions return the same 48-character receipt and run one worker job.
+3. **Live AI research plus deterministic citation validation.** A Vercel Fluid Compute background worker runs two Tavily searches (official issuer registers plus manufacturer sites) and extracts five structured topics with Gemini (`gemini-3.5-flash-lite`): halal certification, sourcing, wages, corporate financing, and campaign match. Deterministic server code rejects fabricated source IDs, missing verbatim passages, wrong pack sizes, shipping cartons, wrong markets, invalid or expired dates, third-party blogs, duplicate rows, prompt injection, and religious rulings or scores.
+4. **Private human review before publication.** AI drafts stay private inside Postgres and never appear on public lookup or receipts. A signed-in reviewer inspects each cited passage inline beside the fetched source text, sees validation mismatch flags, edits statements or scope, rejects unsupported drafts privately, or publishes an immutable revision.
+5. **Instant zero-AI reuse on the next scan.** Once published, every subsequent shopper scanning that barcode receives the reviewed card straight from Postgres without another Tavily or Gemini call.
+6. **RFC 8785 + Ed25519 signing, corrections, and zero-network verification.** Corrections create a new signed revision linked to the previous revision's SHA-256 `priorDigest` while preserving older bytes intact. Anyone can verify revisions in the browser or download the standalone offline verifier at `/verify.html`, which runs under `Content-Security-Policy: default-src 'none'`.
+
+## Live URLs and judge evaluation
+
+- Shopper camera scanner: `https://buildgood-eight.vercel.app/scan`
+- Manual barcode and name lookup: `https://buildgood-eight.vercel.app/manual`
+- Research requests and receipts: `https://buildgood-eight.vercel.app/request`
+- Reviewer and judge workspace: `https://buildgood-eight.vercel.app/review`
+- Methodology and dark/light theme toggle: `https://buildgood-eight.vercel.app/about`
+- Portable offline signature verifier: `https://buildgood-eight.vercel.app/verify.html`
+- Public catalogue endpoint: `https://buildgood-eight.vercel.app/api/examples`
+- Server signing public key endpoint: `https://buildgood-eight.vercel.app/api/publisher-key`
+
+Judges can test the full review, publication, correction, and rejection workflow safely at `/review` using the isolated judge sandbox account supplied in the submission form. Database-level scope checks and Row Level Security isolate judge actions from the public catalogue and sign sandbox revisions with discarded disposable keys. See [DEMO.md](DEMO.md) for the complete judge walkthrough and presenter guide.
+
+## Architecture and security guarantees
+
+- **Stack.** Next.js 16 App Router, React 19, TypeScript, Zod 4, Supabase Postgres 17, Supabase Auth, Vercel Hobby Fluid Compute in Singapore (`sin1`), Tavily Search API, Gemini API (`gemini-3.5-flash-lite`), `@zxing/library`, and `canonicalize` (RFC 8785).
+- **Database isolation.** All six tables live in the private `buildgood` schema outside the Supabase Data API, with Row Level Security enabled on every table and zero grants for `anon` or `authenticated`. The server runs parameterized transactions under `service_role` with atomic row locks and optimistic concurrency (`HTTP 409` on stale edits).
+- **Honest evidence rules.** Only three public statuses exist: `Verified` (official issuer record matching the exact pack), `Manufacturer claim` (attributed to the brand's own domain), and `Not checked` (explicit gap reason). No religious rulings or ethical scores are produced. Expiry and review-due overlays compute at read time without altering signed revision bytes.
+- **Zero-trust client verification.** Browser and offline verifiers hash the exact UTF-8 bytes of `canonicalJson` with SHA-256, verify raw 32-byte digests with Ed25519, and explicitly distinguish server-supplied keys from separately obtained trusted keys.
+
+## Local setup and automated tests
+
+Requires Node.js 24, npm, and Docker running local Postgres on loopback port `54322`. Never point local tests at a hosted database.
+
+### Run the isolated local browser rehearsal
 
 ```sh
 npm ci
@@ -16,22 +51,11 @@ npm run build
 npm run demo:local
 ```
 
-Open `http://127.0.0.1:3000/scan` or `http://127.0.0.1:3000/manual`. The rehearsal starts the production build with a disposable local database, a disposable Ed25519 signing key and simulated Auth, Tavily and Gemini responses. Follow the [rehearsal steps](DEMO.md#rehearse-locally). Press Enter in the rehearsal terminal to stop the server and drop its disposable database.
-
-### Run the frontend by itself
-
-For standalone frontend work, run these commands at the repository root:
-
-```bash
-corepack pnpm@10.34.3 --dir frontend install --frozen-lockfile
-npm run frontend:dev
-```
-
-Open `http://localhost:5173`. Vite proxies `/api` to `http://127.0.0.1:3000`. See [frontend/README.md](frontend/README.md) for standalone commands and route details.
+Open `http://127.0.0.1:3000/scan` or `http://127.0.0.1:3000/manual`. This command boots the production build against a fresh disposable local Postgres database, a disposable Ed25519 key, and simulated Auth, Tavily, and Gemini responses. Follow [DEMO.md](DEMO.md#local-rehearsal-walkthrough) to test the full loop locally. Press Enter in the terminal to stop the server and drop its disposable database.
 
 ### Run all automated checks
 
-With local Docker Postgres running on port 54322:
+With local Docker Postgres running on port `54322`:
 
 ```sh
 npm test
@@ -43,36 +67,30 @@ corepack pnpm@10.34.3 --dir frontend exec tsc --noEmit
 npm run frontend:build
 ```
 
-## Key URLs
+Current automated suite coverage:
 
-- Local rehearsal shopper scanner: `http://127.0.0.1:3000/scan`
-- Local rehearsal manual lookup: `http://127.0.0.1:3000/manual`
-- Local rehearsal reviewer workspace: `http://127.0.0.1:3000/review`
-- Local rehearsal offline verifier: `http://127.0.0.1:3000/verify.html`
-- Standalone Vite dev server: `http://localhost:5173`
-- Production app: `https://buildgood-eight.vercel.app`
-- Production scanner: `https://buildgood-eight.vercel.app/scan`
-- Production manual lookup: `https://buildgood-eight.vercel.app/manual`
-- Production reviewer workspace: `https://buildgood-eight.vercel.app/review`
-- Production offline verifier: `https://buildgood-eight.vercel.app/verify.html`
+- `npm test`: 41 unit, contract, HTTP, session, research validation, barcode decoding, and Ed25519 verification tests.
+- `npm run test:db`: 24 local Docker Postgres 17 integration tests covering RLS, atomic deduplication, concurrency races, lease recovery, real research worker loading, signed correction chains, and judge sandbox isolation.
 
-## Team responsibilities and interfaces
+### Run standalone frontend dev server
 
-| Owner | Scope | Reference |
-| --- | --- | --- |
-| Frontend | Scanner, manual lookup, evidence cards, request tracking, reviewer UI, revision history, browser and offline Ed25519 verifiers, phone tests and recording. | [frontend/README.md](frontend/README.md) |
-| Backend | Shared Zod contracts, API routes, atomic queue and leases, private draft storage, reviewer and judge sandbox permissions, RFC 8785 + Ed25519 signing and Vercel deployment. | [BACKEND.md](BACKEND.md), [INFRA.md](INFRA.md) |
-| AI research | Tavily issuer and manufacturer search, Gemini extraction (`gemini-3.5-flash-lite`), deterministic citation validation and physical pack evidence checks. | [INTERFACES.md](INTERFACES.md), [PACK-CHECK.md](PACK-CHECK.md) |
+```bash
+corepack pnpm@10.34.3 --dir frontend install --frozen-lockfile
+npm run frontend:dev
+```
 
-## Deadline and submission freeze
+Open `http://localhost:5173`. Vite proxies `/api` requests to `http://127.0.0.1:3000`.
 
-The [organizer FAQ](https://build.launchgood.com/faq) sets the deadline at **12:59 PM Malaysia time on 14 December 2026** (11:59 PM EST on 13 December 2026). Stop changing code and the live app after submitting, and keep both unchanged until winners are announced. Supply the isolated judge sandbox credentials in the submission form only, never in the demo recording.
+## Documentation index
 
-## Project references
+- [DEMO.md](DEMO.md): Live demo presenter script (works with any retail pack), judge evaluation guide, failure recovery, and local rehearsal steps.
+- [INTERFACES.md](INTERFACES.md): Shared Zod contracts, API routes, request and response shapes, and Ed25519 signing specification.
+- [BACKEND.md](BACKEND.md): Local Postgres setup, worker leases, reviewer auth, signing, judge sandbox isolation, and migration checks.
+- [GLOSSARY.md](GLOSSARY.md): Product terminology and allowed evidence statuses.
+- [PACK-CHECK.md](PACK-CHECK.md): Physical retail pack verification worksheet for human reviewers.
+- [frontend/README.md](frontend/README.md): Frontend routes, scanner, offline verifier build, and Vite commands.
 
-- [DEMO.md](DEMO.md) has the readiness table, physical pack checklist, 4-minute video script, failure recovery and submission checklist.
-- [INTERFACES.md](INTERFACES.md) defines API routes, contracts and signing rules.
-- [BACKEND.md](BACKEND.md) documents local setup, database migrations, worker leases and judge sandbox isolation.
-- [INFRA.md](INFRA.md) documents Vercel, Supabase Cloud and Git workflow.
-- [GLOSSARY.md](GLOSSARY.md) defines shopper-facing wording.
-- [PACK-CHECK.md](PACK-CHECK.md) holds the physical pack review worksheet.
+## Disclosure of tools and current scope
+
+- **AI tools used during development and runtime.** AI coding assistants helped draft, review, and test code and documentation. At runtime, the research worker calls Tavily Search and Google Gemini (`gemini-3.5-flash-lite`) inside deterministic validation gates and never publishes without human approval.
+- **Current pilot scope.** Live production runs on Vercel (`sin1`) and Supabase Cloud with real Auth, real Tavily and Gemini credentials, real Ed25519 signing, and two pre-seeded fictional judge sandbox drafts. Automated tests and `npm run demo:local` use simulated external services and fictional fixtures. No third-party shopper usability study has been conducted yet.
