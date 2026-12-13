@@ -7,19 +7,23 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "predev": "node scripts/frontend-assets.mjs",
     "dev": "next dev",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
     "frontend:preview": "npm --prefix frontend run preview",
+    "prebuild": "node scripts/frontend-assets.mjs",
     "build": "next build",
     "start": "next start",
+    "demo:local": "node --import tsx --conditions=react-server scripts/rehearse.ts",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "tsx --conditions=react-server --test tests/*.test.ts",
+    "test": "tsx --conditions=react-server --test tests/*.test.ts tests/research/*.test.ts",
     "test:db": "tsx --conditions=react-server --test tests/database/*.test.ts",
     "db:local": "supabase db start && supabase migration up && tsx scripts/local-db.ts",
     "worker:once": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/worker.ts"
   },
   "dependencies": {
+    "@zxing/library": "^0.23.0",
     "canonicalize": "^5.1.0",
     "next": "^16.5.1",
     "pg": "^8.23.1",
@@ -33,7 +37,9 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "supabase": "^3.6.0",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   }

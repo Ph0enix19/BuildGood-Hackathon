@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss/preflight.css" layer(base);
 
 @font-face {
   font-family: "Inter:Medium";
@@ -1558,4 +1558,139 @@ blockquote small {
   .camera {
     padding-top: 180px;
   }
+}
+
+/* Real receipts, URLs and source passages can exceed the width of a phone. */
+.content, .sheet, .record, .row-top {
+  overflow-wrap: anywhere;
+}
+.matches article > div, .evidence-row, .form-grid label, .barcode-input input {
+  min-width: 0;
+}
+.product-card > div:last-child {
+  height: auto;
+  grid-column: 1 / -1;
+}
+.camera {
+  height: auto;
+  padding: clamp(24px, 14dvh, 180px) 24px 122px;
+  justify-content: center;
+}
+.camera-copy p {
+  color: #fff;
+}
+.button:disabled, .evidence-row:disabled {
+  cursor: default;
+}
+.button:disabled {
+  opacity: .65;
+}
+a.button, .record .text-link {
+  display: block;
+}
+a.button {
+  text-align: center;
+}
+summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+details blockquote {
+  white-space: pre-wrap;
+  max-height: 18rem;
+  overflow: auto;
+}
+[role="alert"]:not(:empty) {
+  margin-block: 12px;
+  border-left: 3px solid #ba732d;
+  padding-inline: 12px;
+}
+.live-scanner {
+  padding: 24px 20px 120px;
+  background: linear-gradient(#142b20b5, #142b20df), url("/assets/ec7e4b16c087eb59.png") center/cover;
+}
+.live-scanner .reticle {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.live-scanner video, .live-scanner .reticle .asset-icon {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.live-scanner .reticle .asset-icon {
+  object-fit: fill;
+}
+.scan-actions .start-scan {
+  background: #e2f6d6;
+  color: #173b2a;
+  justify-content: center;
+  width: 100%;
+}
+html.dark {
+  background: #12251a;
+}
+.dark .bottom-nav::before {
+  border-color: #3b5745;
+  background: color-mix(in srgb, #182b20 94%, transparent);
+  box-shadow: 0 4px 13px #0006, inset 0 1px 2px #ffffff1a;
+}
+.dark .bottom-nav button:not(.active) {
+  color: #bdcec3;
+}
+.dark .bottom-nav button.active {
+  color: #a1e3b5;
+}
+.dark .bottom-nav .active .nav-icon {
+  background: #244434;
+}
+.dark .barcode-field .barcode-input {
+  background: var(--soft);
+  border-color: var(--border);
+}
+.dark .barcode-field .barcode-input input {
+  color: var(--text);
+}
+.mono-key {
+  font-family: "Roboto Mono:Regular", monospace;
+  font-size: 13px;
+  min-height: 68px;
+}
+.key-trust {
+  margin: 8px 0 12px;
+}
+.key-trust p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 19px;
+}
+.mismatch-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.inline-source {
+  margin: 8px 0 12px;
+  padding: 0 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--soft2);
+}
+.inline-source p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 8px;
+}
+.evidence-dated {
+  font-size: 12px !important;
+  color: #8a5a0a !important;
+  margin-top: 0 !important;
+}
+.dark .evidence-dated {
+  color: #f3c878 !important;
 }

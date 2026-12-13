@@ -1,5 +1,5 @@
 import "server-only";
-import { Examples, LookupResponse, Revision, SignedDownload, type LookupQuery, type PublicSource } from "@/contracts";
+import { Examples, LookupResponse, Revision, RevisionHistory, SignedDownload, type LookupQuery, type PublicSource } from "@/contracts";
 import { query } from "./db";
 
 export function freshness(source: PublicSource, today: string) {
@@ -33,6 +33,31 @@ export async function downloadRevision(id: string) {
     signatureBase64: row.signature.toString("base64"),
     nextRevisionUrl: row.next_id ? "/api/revisions/" + row.next_id : null,
   });
+}
+
+// Walk signed parent links instead of ordering by time. Two edits can share a timestamp.
+export async function revisionHistory(id: string) {
+  const rows = await query(`
+    with recursive chain as (
+      select id, pack_id, digest_hex, canonical_json, signature, array[id] as path
+      from buildgood.revisions where id = $1 and catalog_scope = 'public'
+      union all
+      select r.id, r.pack_id, r.digest_hex, r.canonical_json, r.signature, c.path || r.id
+      from chain c join buildgood.revisions r on r.pack_id = c.pack_id
+        and r.catalog_scope = 'public' and r.digest_hex = c.canonical_json::jsonb->>'priorDigest'
+      where not r.id = any(c.path)
+    )
+    select c.canonical_json, c.digest_hex, c.signature, successor.id as next_id
+    from chain c left join buildgood.revisions successor
+      on successor.catalog_scope = 'public' and successor.pack_id = c.pack_id
+      and successor.canonical_json::jsonb->>'priorDigest' = c.digest_hex
+    order by cardinality(c.path)`, [id]);
+  if (!rows.length) return null;
+  return RevisionHistory.parse(rows.map(row => ({
+    canonicalJson: row.canonical_json, digestHex: row.digest_hex,
+    signatureBase64: row.signature.toString("base64"),
+    nextRevisionUrl: row.next_id ? "/api/revisions/" + row.next_id : null,
+  })));
 }
 
 export async function lookup(input: LookupQuery): Promise<LookupResponse> {

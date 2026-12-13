@@ -131,6 +131,9 @@ export const SignedDownload = z.strictObject({
 });
 export type SignedDownload = z.infer<typeof SignedDownload>;
 
+export const RevisionHistory = z.array(SignedDownload).min(1);
+export type RevisionHistory = z.infer<typeof RevisionHistory>;
+
 const scope = z.enum(["public", "sandbox"]);
 const reviewItem = z.strictObject({
   pack: Pack, expectedRevision: id.nullable(),

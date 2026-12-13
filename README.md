@@ -1,79 +1,78 @@
 # BuildGood Moonshot team plan
 
-**AI research is a core requirement.** When an iftar shopper requests research on an unknown pack, Tavily finds sources and Gemini drafts five findings. A human reviewer checks the evidence and publishes a signed card. The next shopper can scan the same pack and see the reviewed findings.
+When an iftar shopper scans or enters an unknown retail pack, Tavily searches official issuer registers and manufacturer pages, and Gemini extracts five structured evidence rows. Deterministic citation validation rejects fabricated IDs, missing passages, wrong pack sizes, cartons, wrong markets, expired records, prompt injection and rulings. A human reviewer inspects each cited passage beside the fetched source text, edits wording or scope and publishes an Ed25519-signed evidence card. The next shopper scans the same barcode and immediately opens the reviewed card without another AI call.
 
-**Status.** The first backend milestone runs locally with Next.js and Supabase Postgres. See the [local demo and setup](BACKEND.md) and [shared contracts](INTERFACES.md). The shopper screens, research provider, reviewer dashboard and publication flow still need integration. This plan takes priority over conflicting scope in the original proposals.
+The integrated Next.js app runs on port 3000 and deploys to Vercel at `https://buildgood-eight.vercel.app`. Read [DEMO.md](DEMO.md) for the readiness table, physical product checklist, 4-minute demo script, failure recovery and submission checklist.
 
 ## Start here
 
+### Run the complete local rehearsal
+
+Use Node.js 24 and [local Docker Postgres](BACKEND.md#local-setup) on port 54322. Run these commands at the repository root in a checkout without hosted secrets:
+
+```sh
+npm ci
+npm run build
+npm run demo:local
+```
+
+Open `http://127.0.0.1:3000/scan` or `http://127.0.0.1:3000/manual`. The rehearsal starts the production build with a disposable local database, a disposable Ed25519 signing key and simulated Auth, Tavily and Gemini responses. Follow the [rehearsal steps](DEMO.md#rehearse-locally). Press Enter in the rehearsal terminal to stop the server and drop its disposable database.
+
 ### Run the frontend by itself
 
-The Vite app in `frontend/` runs independently; you do not need to start or connect the backend to test the UI. First open a terminal in the project root—the directory containing this `README.md`, `package.json`, and `frontend/` (in this checkout, `BuildGood-Hackathon`, not its parent `repo`). With Node.js 22 and pnpm 10 installed, run:
+For standalone frontend work, run these commands at the repository root:
 
 ```bash
-corepack pnpm@10.34.3 --dir frontend install
+corepack pnpm@10.34.3 --dir frontend install --frozen-lockfile
 npm run frontend:dev
 ```
 
-Open `http://localhost:5173`. Vite serves the frontend directly and reloads the page as you edit its source. To check a production build, run `npm run frontend:build`; to preview that build locally, run `npm run frontend:preview`. See the [frontend README](frontend/README.md) for routes and more details.
+Open `http://localhost:5173`. Vite proxies `/api` to `http://127.0.0.1:3000`. See [frontend/README.md](frontend/README.md) for standalone commands and route details.
 
-| Owner | First 30 minutes | Owns through submission | Done when |
-| --- | --- | --- | --- |
-| 1. Frontend | Build the card and draft review screen against [sample data](INTERFACES.md). | Own scan and manual entry, request progress, reviewer dashboard, history, the independent verifier, phone tests and recording. | A reviewer can compare a draft with its source, edit or reject it and publish without a developer. The verifier rejects an edited download. |
-| 2. Backend, proposed for you | Set up Next.js and Supabase. Share types and a pending request with both teammates. | Own lookup, the research queue, receipt status, private draft storage, reviewer permissions, signing, deployment and submission checks. | A repeat request reuses one job. Only a reviewer can publish. A rescan returns the signed card without calling AI. |
-| 3. AI research | Pick two packs with the team. Use the [pack review sheet](PACK-CHECK.md) to check one source by hand. Share a sample draft. | Own the research worker, Tavily searches, Gemini extraction, citation checks, evidence tests and the reviewer demonstration. | A real request produces a private draft with at least one traceable claim. Unsupported findings explain what is missing. |
+### Run all automated checks
 
-Backend owns shared dependencies and database changes. Agree on the [worker interface](INTERFACES.md#ai-research-and-review) first. Frontend can use a sample draft while the third teammate tests real sources and backend connects the queue.
+With local Docker Postgres running on port 54322:
 
-## What to build first
+```sh
+npm test
+npm run test:db
+npm run typecheck
+npm run build
+corepack pnpm@10.34.3 --dir frontend install --frozen-lockfile
+corepack pnpm@10.34.3 --dir frontend exec tsc --noEmit
+npm run frontend:build
+```
 
-1. Let a shopper scan or type the barcode of one reviewed pack. Show its variant, size and market above five findings. Open a source in one tap. Show the reason when evidence is missing.
-2. Use a second pack with no published card. Display "No reviewed card yet". Let the shopper request research and reopen a receipt. Repeat the request and show the same pending receipt.
-3. Run Tavily and Gemini on that request. Start with an issuer search and a manufacturer search. Draft all five rows. Aim for one well supported claim and one clear gap. Keep the draft private.
-4. In the dashboard, compare the draft with the original source, edit unsupported wording and approve or reject the draft. After approval, rescan the second pack to open its first signed card.
-5. Publish a correction to the first pack with a reason. Download the original and check the team's signature outside the app. Edit one character in a copy and repeat the check. The original passes and the copy fails. Shoppers still need the source to judge the claim.
+## Key URLs
 
-The first extra is one Base Sepolia testnet receipt. Add it only after the recorded flow works. Defer more packs, alternatives, priority pinning, public reports and offline caching. Skip grades, religious rulings, shopper accounts and smart contracts.
+- Local rehearsal shopper scanner: `http://127.0.0.1:3000/scan`
+- Local rehearsal manual lookup: `http://127.0.0.1:3000/manual`
+- Local rehearsal reviewer workspace: `http://127.0.0.1:3000/review`
+- Local rehearsal offline verifier: `http://127.0.0.1:3000/verify.html`
+- Standalone Vite dev server: `http://localhost:5173`
+- Production app: `https://buildgood-eight.vercel.app`
+- Production scanner: `https://buildgood-eight.vercel.app/scan`
+- Production manual lookup: `https://buildgood-eight.vercel.app/manual`
+- Production reviewer workspace: `https://buildgood-eight.vercel.app/review`
+- Production offline verifier: `https://buildgood-eight.vercel.app/verify.html`
 
-## Sunday build schedule
+## Team responsibilities and interfaces
 
-These are proposed checkpoints in Malaysia time for December 13. If a checkpoint slips, drop extras first.
+| Owner | Scope | Reference |
+| --- | --- | --- |
+| Frontend | Scanner, manual lookup, evidence cards, request tracking, reviewer UI, revision history, browser and offline Ed25519 verifiers, phone tests and recording. | [frontend/README.md](frontend/README.md) |
+| Backend | Shared Zod contracts, API routes, atomic queue and leases, private draft storage, reviewer and judge sandbox permissions, RFC 8785 + Ed25519 signing and Vercel deployment. | [BACKEND.md](BACKEND.md), [INFRA.md](INFRA.md) |
+| AI research | Tavily issuer and manufacturer search, Gemini extraction (`gemini-3.5-flash-lite`), deterministic citation validation and physical pack evidence checks. | [INTERFACES.md](INTERFACES.md), [PACK-CHECK.md](PACK-CHECK.md) |
 
-| Time | Team checkpoint |
-| --- | --- |
-| 1:00 to 2:00 p.m. | Share sample responses, pick packs and test camera access. Confirm the worker can call Tavily and Gemini with server credentials. |
-| 2:00 to 5:00 p.m. | Publish the first reviewed pack. Connect the second pack's request to the worker. Inspect one genuine draft and its supporting passage in the dashboard. |
-| 5:00 to 8:00 p.m. | Approve the draft and rescan. Test rejection and provider failure. Publish a signed correction to the first pack and verify both versions and an edited copy. |
-| 8:00 to 10:00 p.m. | Test the deployed app on a phone and in a signed-out browser. Ask up to three shoppers to find a source and explain one unknown. Fix anything that blocks the demo. |
-| 10:00 p.m. onward | Record the demo. Prepare the public app link, code link, tool disclosure and judge access. Save a backup recording. |
+## Deadline and submission freeze
 
-On Monday, December 14, aim to submit by **11:00 a.m. Malaysia time**. The [organizer's deadline](https://build.launchgood.com/faq) is **12:59 p.m. Malaysia time**. Preserve build-week commits. Keep the submitted app and code unchanged until the winners are announced. Give judges a separate test account with sample data for the dashboard. Keep its credentials in the submission form and isolate its edits from public product records.
-
-## Evidence and release checks
-
-The research identifies BOH tea in two pack sizes and Zaytoun dates with ambiguous retail and carton codes. Neither is ready to label as verified. Choose the pack with the best current issuer match and a documented sourcing claim. If neither qualifies, switch packs or show precisely what remains unresolved.
-
-- [ ] The camera and typed digits open the same pack. A name shared by two sizes requires a choice. Give judges the actual example barcode beside manual entry.
-- [ ] The card distinguishes a supplier statement from an independent finding. Expired evidence loses its current label. Missing evidence never becomes a religious judgment.
-- [ ] Repeating a research request creates one pending job. A failed submission shows a retry option. A request cannot publish anything.
-- [ ] One real Tavily search and Gemini extraction produce a draft. The reviewer opens the original passage. A wrong pack, invented citation or missing passage leaves the row unresolved.
-- [ ] A provider outage leaves the receipt available. A rejected draft stays private. Approval makes the card available on rescan without another search.
-- [ ] A signed-out publish attempt fails. Two open review tabs cannot overwrite each other. A failed signature leaves the last published card intact.
-- [ ] The original receipt opens the original version and links to its correction. A changed copy and a wrong key both fail verification.
-- [ ] A teammate tries the public link and judge account on another device. The team records only measurements and tests it actually completed.
-
-## Video outline
-
-The [Moonshot judges](https://build.launchgood.com/tracks) want to see a difficult part work and a reason to pursue the idea. Show how one shopper's request helps the next shopper. Save a recording of a real research run in case a provider is unavailable. Label any replay.
-
-| Elapsed time | What to show |
-| --- | --- |
-| 0:00 to 0:35 | Scan the unknown pack and request research twice. Show the same receipt. |
-| 0:35 to 1:30 | Open the private Gemini draft. Compare one finding with the passage Tavily found. Explain why another row lacks evidence. |
-| 1:30 to 2:20 | Edit the wording, approve the card and scan the same pack on a second phone. Open the original source. |
-| 2:20 to 3:15 | Show a signed correction on the first pack. Follow the original version's correction link. Verify the original download, then show the edited copy fail. |
-| 3:15 to 3:40 | Share what a shopper understood or misunderstood. Explain how an issuer could sign its own findings later. Label staged or prerecorded steps. |
+The [organizer FAQ](https://build.launchgood.com/faq) sets the deadline at **12:59 PM Malaysia time on 14 December 2026** (11:59 PM EST on 13 December 2026). Stop changing code and the live app after submitting, and keep both unchanged until winners are announced. Supply the isolated judge sandbox credentials in the submission form only, never in the demo recording.
 
 ## Project references
 
-Use the [glossary](GLOSSARY.md) for wording and the [Gemini prompt](GEMINI.md) for review or implementation. The [product research](BuildGood_Product_Research_and_Design.md) records evidence gaps. The [unified roadmap](BuildGood_Unified_Roadmap.html) lists longer-term work. The [earlier proposal](Shariah-Compliant_Consumerism_App_Research.html) explains the discarded scoring approach.
+- [DEMO.md](DEMO.md) has the readiness table, physical pack checklist, 4-minute video script, failure recovery and submission checklist.
+- [INTERFACES.md](INTERFACES.md) defines API routes, contracts and signing rules.
+- [BACKEND.md](BACKEND.md) documents local setup, database migrations, worker leases and judge sandbox isolation.
+- [INFRA.md](INFRA.md) documents Vercel, Supabase Cloud and Git workflow.
+- [GLOSSARY.md](GLOSSARY.md) defines shopper-facing wording.
+- [PACK-CHECK.md](PACK-CHECK.md) holds the physical pack review worksheet.

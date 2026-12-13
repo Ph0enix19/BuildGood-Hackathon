@@ -22,6 +22,9 @@ import {
 | `GET /api/examples` | The server returns `{"examples":[]}` until a reviewer publishes real cards. Entries contain the complete pack and its ID. |
 | `POST /api/requests` | Send the full [request](tests/fixtures/fictional/request.json) as `application/json`. Read the [pending response](tests/fixtures/fictional/pending.json) or open the existing card when the status is `published`. |
 | `GET /api/requests/{receipt}` | The response contains only the receipt and status. A published receipt also includes `cardUrl`. |
+| `GET /api/publisher-key` | Returns the server's 64-character lowercase hex Ed25519 public key as JSON (`TrustedPublicKey`). Compare with an independently obtained key before trusting signatures. |
+| `GET /api/revisions/{id}` | Returns one `SignedDownload` envelope with `canonicalJson`, `digestHex`, `signatureBase64` and `nextRevisionUrl`. |
+| `GET /api/revisions/{id}/history` | Returns `RevisionHistory`, walking signed `priorDigest` links from the requested revision back to the initial revision. |
 | `POST /api/review/{packId}/retry` | A public reviewer can retry a failed job. Send a Supabase bearer token and a `RetryAction` body with `jobId`. Success returns HTTP 202 with `{"status":"pending"}`. |
 
 Use this fictional request body for local tests.
@@ -84,7 +87,9 @@ Use [signed.json](tests/fixtures/fictional/signed.json), [modified.json](tests/f
 
 ## Protected review
 
-Sign in with Supabase email and password. Send the session access token in `Authorization: Bearer <access_token>` on every review request. Send POST bodies as `application/json`. The server verifies the token at Supabase Auth and reads the role in Postgres. It ignores scope headers and query parameters. Strict request schemas reject extra body fields. Keep all review data out of shopper pages and shared caches. Treat source text as untrusted plain text.
+The browser posts only `email` and `password` as JSON to `POST /api/review/session`. The server exchanges them with Supabase Auth and returns only `access_token`. The reviewer screen keeps the token in memory. Reloading or leaving the workspace requires a new sign-in. No refresh token reaches the browser.
+
+Send `Authorization: Bearer <access_token>` on all queue, detail and decision requests. Send POST bodies as `application/json`. The server verifies the token at Supabase Auth and reads the role in Postgres. It ignores scope headers and query parameters. Strict request schemas reject extra body fields. Keep all review data out of shopper pages and shared caches. Treat source text as untrusted plain text.
 
 | Route | Request | HTTP 200 response |
 | --- | --- | --- |

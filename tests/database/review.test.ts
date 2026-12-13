@@ -7,6 +7,9 @@ import { GET as queue } from "@/app/api/review/route";
 import { GET as detail } from "@/app/api/review/[packId]/route";
 import { POST as publish } from "@/app/api/review/[packId]/publish/route";
 import { POST as reject } from "@/app/api/review/[packId]/reject/route";
+import { GET as revisions } from "@/app/api/revisions/[id]/history/route";
+import { GET as publicKey } from "@/app/api/publisher-key/route";
+import { verifyRevision } from "../../frontend/src/verify";
 import { GET as download } from "@/app/api/revisions/[id]/route";
 import { POST as submit } from "@/app/api/requests/route";
 import { GET as progress } from "@/app/api/requests/[receipt]/route";
@@ -54,6 +57,7 @@ function request(token = "reviewer", body?: unknown, query = "") {
   });
 }
 const context = (packId: string) => ({ params: Promise.resolve({ packId }) });
+const timeline = (id: string) => revisions(new Request(base + "revisions/" + id + "/history"), { params: Promise.resolve({ id }) });
 const history = (id: string) => download(new Request(base + "revisions/" + id), { params: Promise.resolve({ id }) });
 const status = (receipt: string) => progress(new Request(base + "requests/" + receipt), { params: Promise.resolve({ receipt }) });
 const find = async (params: string) => (await lookup(new Request(base + "lookup?" + params))).json();
@@ -172,6 +176,14 @@ test("unknown pack through human edit, receipt, signed publication and two linke
   assert.deepEqual(await read(history(first.revisionId)), { ...original, nextRevisionUrl: "/api/revisions/" + second.revisionId });
   assert.deepEqual(await read(history(second.revisionId)), { ...next, nextRevisionUrl: "/api/revisions/" + third.revisionId });
   assert.equal(JSON.parse((await read(history(third.revisionId))).canonicalJson).priorDigest, next.digestHex);
+  const files = await read(timeline(third.revisionId));
+  assert.deepEqual(files, await Promise.all([third, second, first].map(r => read(history(r.revisionId)))));
+  assert.deepEqual(await read(timeline(first.revisionId)), files.slice(2));
+  await read(timeline("invalid"), 404);
+  await read(timeline(randomUUID()), 404);
+  const trusted = await publicKey().json();
+  assert.equal(trusted, Buffer.from(keys.publicKey.export({ format: "jwk" }).x!, "base64url").toString("hex"));
+  for (const file of files) assert.equal(await verifyRevision(file, trusted), "valid");
   assert.equal((await find("packId=" + packId)).revisionId, third.revisionId);
   assert.equal((await db.query("select id from buildgood.research_jobs where pack_id=$1", [packId])).rowCount, 1);
   await assert.rejects(db.query("update buildgood.revisions set digest_hex=digest_hex"), /immutable/);
@@ -338,6 +350,7 @@ test("judge actions use separate signatures, cannot cross scopes and leave publi
   assert.equal(rows.rowCount, 2);
   for (const row of rows.rows) {
     await read(history(row.id), 404);
+    await read(timeline(row.id), 404);
     assert.ok(!verify(null, Buffer.from(row.digest_hex, "hex"), keys.publicKey, row.signature));
   }
   for (const item of sandbox.items) {
