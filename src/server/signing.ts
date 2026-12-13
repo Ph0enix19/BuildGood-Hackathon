@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import canonicalize from "canonicalize";
 import { Revision, SignedDownload, type Pack, type PublishAction } from "@/contracts";
 import type { Reviewer } from "./reviewer";
@@ -18,6 +18,11 @@ function publisherKey() {
     throw new Error("Expected a single Base64 Ed25519 PKCS#8 key");
   }
   return key;
+}
+
+export function publisherPublicKey() {
+  const { x } = createPublicKey(publisherKey()).export({ format: "jwk" });
+  return Buffer.from(x!, "base64url").toString("hex");
 }
 
 export function signPublication(scope: Reviewer["scope"], pack: Pack, priorDigest: string | null,

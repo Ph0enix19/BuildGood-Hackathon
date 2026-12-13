@@ -1,6 +1,6 @@
 import {
   Examples, LookupResponse, PublishAction, RejectAction, RequestInput, RequestResponse, RequestStatus,
-  ReviewDecision, ReviewDetail, ReviewQueue, SignedDownload, type Finding, type Pack, type ResearchDraft, type Topic,
+  ReviewDecision, ReviewDetail, ReviewQueue, RevisionHistory, TrustedPublicKey, type Finding, type Pack, type ResearchDraft, type Topic,
 } from "../../src/contracts";
 
 export function packTitle(pack: Pack) {
@@ -46,7 +46,8 @@ export const lookup = (params: Record<string, string>) =>
   api("lookup?" + new URLSearchParams(params), LookupResponse);
 export const submit = (pack: RequestInput) => api("requests", RequestResponse, undefined, RequestInput.parse(pack));
 export const progress = (receipt: string) => api("requests/" + receipt, RequestStatus);
-export const download = (id: string) => api("revisions/" + id, SignedDownload);
+export const history = (id: string) => api("revisions/" + id + "/history", RevisionHistory);
+export const publisherKey = () => api("publisher-key", TrustedPublicKey);
 export const signIn = (email: string, password: string) => api("review/session", {
   parse(value) {
     if (!value || typeof value !== "object" || !("access_token" in value) ||

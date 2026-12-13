@@ -2,6 +2,8 @@ node_modules/
 .next/
 /public/assets/
 /public/fonts/
+/public/verify.html
+/frontend/public/verify.html
 next-env.d.ts
 .vercel/
 out/

@@ -23,6 +23,7 @@
     "worker:once": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/worker.ts"
   },
   "dependencies": {
+    "@zxing/library": "^0.23.0",
     "canonicalize": "^5.1.0",
     "next": "^16.5.1",
     "pg": "^8.23.1",
@@ -36,6 +37,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "supabase": "^3.6.0",
     "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",

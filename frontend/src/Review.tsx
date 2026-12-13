@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Finding, ReviewDetail, ReviewQueue } from "../../src/contracts";
-import { AppBar, Badge, Button, Info, Intro, Page, go } from "./App";
+import { AppBar, Badge, Button, Info, Intro, Page, go } from "./ui";
 import * as api from "./api";
 
 export function Review() {
@@ -8,7 +8,7 @@ export function Review() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const id = location.pathname.split("/")[2];
+  const id = location.pathname.replace(/\/+$/, "").split("/")[2];
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -25,7 +25,7 @@ export function Review() {
   }
   return (
     <Page nav={false}>
-      <AppBar title="Reviewer workspace" back />
+      <AppBar title="Reviewer workspace" back backTo={id ? "/review" : "/scan"} />
       <div className="content">
         {!token ? (
           <form onSubmit={login}>
@@ -55,14 +55,21 @@ function Workspace({ token, id, finish }: { token: string; id?: string; finish: 
   useEffect(() => {
     let active = true;
     setError("");
+    setData(undefined);
     const request = id ? api.detail(token, id) : api.queue(token);
     request.then(result => { if (active) setData(result); })
       .catch(e => { if (active) setError(api.message(e)); });
     return () => { active = false; };
   }, [id, token, version]);
+  const reload = () => setVersion(v => v + 1);
   return (
     <>
-      {error ? <p role="alert">{error}</p> : !data ? <p role="status">Loading review…</p> : (
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          <Button kind="secondary" onClick={reload}>Try again</Button>
+        </>
+      ) : !data ? <p role="status">Loading review…</p> : (
         <>
           {data.scope === "sandbox" ?
             <Badge tone="amber">Judge sandbox · Fictional data</Badge> : <Badge>Public catalogue</Badge>}
@@ -78,16 +85,18 @@ function Workspace({ token, id, finish }: { token: string; id?: string; finish: 
                 </article>
               ))}
             </section>
-          ) : <Decision record={data} token={token} finish={finish} />}
+          ) : <Decision key={version} record={data} token={token} finish={finish} reload={reload} />}
         </>
       )}
       {id ? <Button kind="link" onClick={() => finish("")}>Back to queue</Button> :
-        <Button kind="secondary" onClick={() => setVersion(version + 1)}>Refresh queue</Button>}
+        <Button kind="secondary" onClick={reload}>Refresh queue</Button>}
     </>
   );
 }
 
-function Decision({ record, token, finish }: { record: ReviewDetail; token: string; finish: (text: string) => void }) {
+function Decision({ record, token, finish, reload }: {
+  record: ReviewDetail; token: string; finish: (text: string) => void; reload: () => void;
+}) {
   const { pack, job, draft, expectedRevision, currentRevision, scope } = record;
   const draftId = job?.status === "awaiting_review" ? job.draftId : null;
   const initial = draftId && draft ? api.proposedFindings(draft) : currentRevision?.findings ?? [];
@@ -95,6 +104,7 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
   function change(i: number, finding: Finding) {
     setRows(rows.map((row, index) => i === index ? finding : row));
   }
@@ -106,7 +116,11 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
     if (kind === "publish" && rows.some(r => !(r.status === "Not checked" ? r.reason : r.statement).trim())) {
       return setError("Supply a statement or gap reason for each topic.");
     }
+    if (kind === "publish" && rows.some(r => r.status !== "Not checked" && !r.source.scope.trim())) {
+      return setError("Supply a scope for each sourced finding.");
+    }
     setError("");
+    setConflict(false);
     setBusy(true);
     try {
       if (kind === "retry" && job) {
@@ -121,14 +135,26 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
         await api.publish(token, pack.id, action);
         finish(scope === "sandbox" ? "Saved in the judge sandbox only." : "Card published. Look up the same barcode to see it.");
       }
-    } catch (e) { setError(api.message(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(api.message(e));
+      if (e instanceof api.RequestError && e.status === 409) setConflict(true);
+    } finally { setBusy(false); }
   }
+  const reasonLabel = expectedRevision && draftId
+    ? "Reason (public for correction, private if rejecting draft)"
+    : expectedRevision
+      ? "Public correction reason"
+      : "Private reason if rejecting";
   return (
     <>
       <Intro eyebrow={job?.status.replaceAll("_", " ") ?? "Published"} title={api.packTitle(pack)}>
         Retail barcode {pack.barcode}
       </Intro>
+      {scope === "public" && currentRevision && (
+        <Button kind="secondary" onClick={() => go("/p/" + encodeURIComponent(pack.barcode) + "?market=" + encodeURIComponent(pack.market))}>
+          Open public card
+        </Button>
+      )}
       {record.failure && <p role="alert">{record.failure.reason}</p>}
       {scope === "public" && job?.status === "needs_attention" &&
         <Button disabled={busy} onClick={() => act("retry")}>Retry research</Button>}
@@ -143,6 +169,9 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
       </details>}
       {rows.map((row, i) => {
         const proposal = draftId && draft?.rows.find(r => r.topic === row.topic);
+        const matchedSource = proposal && "sourceId" in proposal
+          ? draft?.sources.find(s => s.id === proposal.sourceId)
+          : undefined;
         const claim = initial[i];
         return (
           <section className="record" key={row.topic}>
@@ -153,13 +182,31 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
             {proposal && "passage" in proposal && (
               <blockquote><small>Cited passage · {proposal.sourceId}</small>{proposal.passage}</blockquote>
             )}
-            {proposal && proposal.mismatchFlags.length > 0 && <p>{proposal.mismatchFlags.join(", ")}</p>}
+            {matchedSource && (
+              <details className="inline-source">
+                <summary>Compare with fetched text · {matchedSource.id}</summary>
+                <p>{matchedSource.sourceRole.replaceAll("_", " ")} · {matchedSource.domain} · Retrieved {matchedSource.retrievedOn}</p>
+                <blockquote>{matchedSource.fetchedText}</blockquote>
+              </details>
+            )}
+            {proposal && proposal.mismatchFlags.length > 0 && (
+              <div className="mismatch-flags" aria-label="Validation flags">
+                {proposal.mismatchFlags.map(flag => <Badge key={flag} tone="red">{flag}</Badge>)}
+              </div>
+            )}
             {claim.status !== "Not checked" && (
               <>
                 <a className="text-link" href={claim.source.url} target="_blank" rel="noreferrer">{claim.source.publisher}</a>
-                <Info label="Scope" value={claim.source.scope} />
                 <Info label="Checked" value={claim.source.checkedOn} />
                 {claim.source.expiresOn && <Info label="Expires" value={claim.source.expiresOn} />}
+                {row.status !== "Not checked" ? (
+                  <label>Source scope
+                    <input maxLength={2000} disabled={busy} value={row.source.scope}
+                      onChange={e => change(i, { ...row, source: { ...row.source, scope: e.target.value } })} />
+                  </label>
+                ) : (
+                  <Info label="Original scope" value={claim.source.scope} />
+                )}
                 <Button kind="secondary" disabled={busy} onClick={() => change(i, row.status === "Not checked" ?
                   claim : { topic: row.topic, status: "Not checked", reason: "" })}>
                   {row.status === "Not checked" ? "Restore original claim" : "Mark as not checked"}
@@ -176,7 +223,7 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
       })}
       {rows.length > 0 && (
         <>
-          <label>{expectedRevision ? "Public correction reason" : "Private reason if rejecting"}
+          <label>{reasonLabel}
             <textarea maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />
           </label>
           <Button disabled={busy} onClick={() => act("publish")}>
@@ -186,6 +233,7 @@ function Decision({ record, token, finish }: { record: ReviewDetail; token: stri
         </>
       )}
       {error && <p role="alert">{error}</p>}
+      {conflict && <Button kind="secondary" onClick={reload}>Reload latest record</Button>}
     </>
   );
 }

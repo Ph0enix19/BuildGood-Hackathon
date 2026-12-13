@@ -1,48 +1,31 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Barcode, Receipt, RequestInput, Revision, type LookupResponse,
+import { Barcode, Receipt, RequestInput, type LookupResponse,
   type Pack, type RequestStatus } from "../../src/contracts";
-import { About, AppBar, AssetIcon, Badge, Button, Info, Intro, Page, go, icons, type Theme } from "./App";
+import { About, AppBar, AssetIcon, Badge, Button, Intro, Page, go, icons, type Theme } from "./ui";
+import { History } from "./History";
+import { Scan } from "./Scanner";
 import { Review } from "./Review";
 import * as api from "./api";
 
 function productPath(pack: Pick<Pack, "barcode" | "market">) {
-  return "/p/" + pack.barcode + "?market=" + pack.market;
+  return "/p/" + encodeURIComponent(pack.barcode) + "?market=" + encodeURIComponent(pack.market);
 }
 
 function currentPath() {
   return location.pathname + location.search + location.hash;
 }
 
-function Scan() {
-  return (
-    <Page className="scan-page">
-      <header className="scan-appbar">
-        <AssetIcon src={icons.barcode} />
-        <strong>Barakah Scan</strong>
-        <AssetIcon src={icons.home} />
-      </header>
-      <section className="camera">
-        <div className="camera-copy scanner-instruction">
-          <div className="eyebrow">PACK LOOKUP</div>
-          <h1>Check a product</h1>
-          <p>Use the digits printed under the barcode.</p>
-        </div>
-        <button className="reticle" onClick={() => go("/manual")} aria-label="Enter barcode">
-          <AssetIcon src={icons.reticle} />
-        </button>
-        <div className="scan-actions">
-          <button onClick={() => go("/manual")}>
-            <AssetIcon src={icons.keyboard} />
-            Enter barcode or product name
-          </button>
-          <button onClick={() => go("/review")}>Reviewer sign-in</button>
-        </div>
-      </section>
-    </Page>
-  );
+function barcodeHint(raw: string) {
+  const cleaned = raw.replace(/[ -]/g, "");
+  if (cleaned.length === 14) {
+    return "14-digit carton codes are not supported. Enter the 8, 12 or 13 digit barcode on the individual retail pack.";
+  }
+  return "Check the printed digits. Enter a valid 8, 12 or 13 digit barcode.";
 }
 
 function Manual() {
+  const scan = Barcode.safeParse(new URLSearchParams(location.search).get("scan")).data;
+  const [digits, setDigits] = useState(scan ?? "");
   const [matches, setMatches] = useState<Pack[]>();
   const [search, setSearch] = useState(false);
   const [error, setError] = useState("");
@@ -61,12 +44,17 @@ function Manual() {
     const form = new FormData(e.currentTarget);
     const market = String(form.get("market")).trim().toUpperCase();
     const value = String(form.get("query")).trim();
+    if (!/^[A-Z]{2}$/.test(market)) {
+      return setError("Enter a two-letter country code such as MY.");
+    }
     if (!search) {
       const barcode = Barcode.safeParse(value);
-      if (!barcode.success) return setError("Check the printed digits. Enter a valid 8, 12 or 13 digit barcode.");
+      if (!barcode.success) return setError(barcodeHint(value));
+      setError("");
       go(productPath({ barcode: barcode.data, market }));
       return;
     }
+    if (!value) return setError("Enter a brand or product name.");
     setBusy(true);
     setError("");
     try {
@@ -78,10 +66,10 @@ function Manual() {
   }
   return (
     <Page>
-      <AppBar title="Find a product" back />
+      <AppBar title="Find a product" back backTo="/scan" />
       <div className="content">
-        <Intro eyebrow="MANUAL LOOKUP" title="Find a product">
-          Use the barcode on the individual pack or look up a reviewed product by name.
+        <Intro eyebrow={scan ? "SCANNED BARCODE" : "MANUAL LOOKUP"} title={scan ? "Confirm the digits" : "Find a product"}>
+          {scan ? "Check every digit against the printed barcode before lookup." : "Use the barcode on the individual pack or look up a reviewed product by name."}
         </Intro>
         <form className="form-grid" onSubmit={find}>
           <label className="wide barcode-field">
@@ -89,11 +77,18 @@ function Manual() {
             <div className="barcode-input">
               <AssetIcon src={icons.barcode} />
               <input key={String(search)} name="query" required inputMode={search ? "text" : "numeric"}
+                {...(!search && { value: digits, onChange: e => { setDigits(e.target.value); if (error) setError(""); } })}
+                onInput={() => { if (search && error) setError(""); }}
                 maxLength={search ? 120 : 64} />
             </div>
           </label>
+          {!search && scan?.length === 13 && scan.startsWith("0") &&
+            <div className="wide"><Button kind="link" onClick={() => setDigits(digits === scan ? scan.slice(1) : scan)}>
+              {digits === scan ? "Printed code has 12 digits? Use UPC-A" : "Use all 13 scanned digits"}
+            </Button></div>}
           <label className="wide">Country of sale, two letters
-            <input name="market" required pattern="[A-Za-z]{2}" defaultValue="MY" />
+            <input name="market" required pattern="[A-Za-z]{2}" defaultValue="MY"
+              onInput={() => { if (error) setError(""); }} />
           </label>
           <div className="wide">
             <Button type="submit" disabled={busy}>{busy ? "Searching…" : "Look up product"}</Button>
@@ -125,6 +120,12 @@ type Sourced = Exclude<Card["findings"][number], { status: "Not checked" }>;
 function EvidenceCard({ card }: { card: Card }) {
   const [sheet, setSheet] = useState<Sourced>();
   const { pack, findings } = card;
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSheet(undefined); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
   return (
     <>
       <article className="product-card">
@@ -142,6 +143,11 @@ function EvidenceCard({ card }: { card: Card }) {
         {findings.map(row => {
           const gap = row.status === "Not checked";
           const stale = !gap && row.freshness !== "current";
+          const datedNote = !gap && row.freshness === "expired" && row.source.expiresOn
+            ? `Expired ${row.source.expiresOn} · Previously ${row.status}`
+            : !gap && row.freshness === "review_overdue" && row.source.reviewDueOn
+              ? `Review due ${row.source.reviewDueOn} · Previously ${row.status}`
+              : "";
           return (
             <button className="evidence-row" key={row.topic} disabled={gap}
               onClick={() => !gap && setSheet(row)}>
@@ -150,6 +156,7 @@ function EvidenceCard({ card }: { card: Card }) {
                 {!gap && <AssetIcon src={icons.chevron} />}
               </span>
               <p>{gap ? row.reason : row.statement}</p>
+              {datedNote && <p className="evidence-dated">{datedNote}</p>}
               <Badge tone={gap ? "gray" : stale || row.status === "Manufacturer claim" ? "amber" : "green"}>
                 {stale ? "Recheck needed" : row.status}
               </Badge>
@@ -157,12 +164,13 @@ function EvidenceCard({ card }: { card: Card }) {
           );
         })}
       </section>
-      <button className="text-link" onClick={() => go("/p/" + pack.barcode + "/history?market=" + pack.market)}>
+      <button className="text-link" onClick={() => go("/p/" + encodeURIComponent(pack.barcode) + "/history?market=" + encodeURIComponent(pack.market))}>
         View publication record
       </button>
+      <p className="fine-print">Research guidance based on cited sources, not a religious ruling.</p>
       {sheet && (
         <div className="sheet-backdrop" onClick={() => setSheet(undefined)}>
-          <section className="sheet" role="dialog" aria-label="Source details" onClick={e => e.stopPropagation()}>
+          <section className="sheet" role="dialog" aria-modal="true" aria-label="Source details" onClick={e => e.stopPropagation()}>
             <div className="handle" />
             <button className="sheet-close" aria-label="Close" onClick={() => setSheet(undefined)}>×</button>
             <div className="eyebrow">EVIDENCE DETAIL</div>
@@ -172,10 +180,15 @@ function EvidenceCard({ card }: { card: Card }) {
               <p><span>Source</span><strong>{sheet.source.publisher}</strong></p>
               <p><span>Scope</span><strong>{sheet.source.scope}</strong></p>
               <p><span>Checked</span><strong>{sheet.source.checkedOn}</strong></p>
-              {sheet.source.expiresOn && <p><span>Expires</span>{sheet.source.expiresOn}</p>}
-              {sheet.source.reviewDueOn && <p><span>Review by</span>{sheet.source.reviewDueOn}</p>}
+              {sheet.source.expiresOn && <p><span>Expires</span><strong>{sheet.source.expiresOn}</strong></p>}
+              {sheet.source.reviewDueOn && <p><span>Review by</span><strong>{sheet.source.reviewDueOn}</strong></p>}
             </div>
-            {sheet.freshness !== "current" && <p>Recheck needed. This is a dated finding.</p>}
+            {sheet.freshness === "expired" && (
+              <p role="status">Expired{sheet.source.expiresOn ? ` on ${sheet.source.expiresOn}` : ""}. Recheck needed. This is a dated finding.</p>
+            )}
+            {sheet.freshness === "review_overdue" && (
+              <p role="status">Review overdue{sheet.source.reviewDueOn ? ` since ${sheet.source.reviewDueOn}` : ""}. Recheck needed. This is a dated finding.</p>
+            )}
             {sheet.source.searchSteps?.map((step, i) => <p key={i}>{step}</p>)}
             <a className="button" href={sheet.source.url} rel="noreferrer" target="_blank">Open original source</a>
           </section>
@@ -186,25 +199,49 @@ function EvidenceCard({ card }: { card: Card }) {
 }
 
 function EvidenceRoute() {
-  const code = location.pathname.split("/")[2];
-  const market = new URLSearchParams(location.search).get("market") || "MY";
-  const record = /\/(integrity|history)$/.test(location.pathname);
+  let code = location.pathname.split("/")[2] ?? "";
+  try { code = decodeURIComponent(code); } catch { /* keep raw invalid code so validation reports it */ }
+  const market = (new URLSearchParams(location.search).get("market") || "MY").trim().toUpperCase();
+  const record = /\/(integrity|history)$/.test(location.pathname.replace(/\/+$/, ""));
   const [data, setData] = useState<LookupResponse>();
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    api.lookup({ barcode: code, market }).then(card => {
+    setError("");
+    setData(undefined);
+    const parsed = Barcode.safeParse(code);
+    if (!parsed.success) {
+      setError(barcodeHint(code));
+      return () => { active = false; };
+    }
+    if (!/^[A-Z]{2}$/.test(market)) {
+      setError("Enter a two-letter country code such as MY.");
+      return () => { active = false; };
+    }
+    api.lookup({ barcode: parsed.data, market }).then(card => {
       if (!active) return;
       setData(card);
       if (card.kind === "known") sessionStorage.setItem("barakah-card", productPath(card.pack));
     }).catch(e => { if (active) setError(api.message(e)); });
     return () => { active = false; };
-  }, [code, market]);
+  }, [code, market, attempt]);
   return (
     <Page>
-      <AppBar title="Product evidence" back trailing={<AssetIcon src={icons.cardHeader} />} />
+      <AppBar
+        title={record ? "Publication record" : "Product evidence"}
+        back
+        backTo={record ? productPath({ barcode: code, market }) : "/manual"}
+        trailing={record ? undefined : <AssetIcon src={icons.cardHeader} />}
+      />
       <div className="content">
-        {error ? <p role="alert">{error}</p> : !data ? (
+        {error ? (
+          <>
+            <p role="alert">{error}</p>
+            <Button onClick={() => setAttempt(a => a + 1)}>Try again</Button>
+            <Button kind="secondary" onClick={() => go("/manual")}>Return to lookup</Button>
+          </>
+        ) : !data ? (
           <div className="skeleton" role="status" aria-label="Looking up product">
             {Array.from({ length: 5 }, (_, i) => <div key={i} />)}
           </div>
@@ -225,7 +262,14 @@ function EvidenceRoute() {
               <Button kind="secondary" onClick={() => go("/manual")}>Enter another barcode</Button>
             </section>
           </>
-        ) : data.options.map(pack => <Button key={pack.id} onClick={() => go(productPath(pack))}>{api.packTitle(pack)}</Button>)}
+        ) : (
+          <>
+            <Intro eyebrow="MULTIPLE PACKS" title="Choose your exact pack">
+              Select the product variant and pack size that match your item.
+            </Intro>
+            {data.options.map(pack => <Button key={pack.id} onClick={() => go(productPath(pack))}>{api.packTitle(pack)}</Button>)}
+          </>
+        )}
       </div>
     </Page>
   );
@@ -242,7 +286,7 @@ function Request() {
   useEffect(() => {
     if (!receipt) return;
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll(id: string) {
       try {
         const status = await api.progress(id);
@@ -268,8 +312,11 @@ function Request() {
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const pack = RequestInput.safeParse({ ...Object.fromEntries(new FormData(e.currentTarget)), unitType: "retail_pack" });
-    if (!pack.success) return setError("Check the barcode, country code and all four pack details.");
+    const raw = Object.fromEntries(new FormData(e.currentTarget));
+    const barcode = Barcode.safeParse(String(raw.barcode ?? ""));
+    if (!barcode.success) return setError(barcodeHint(String(raw.barcode ?? "")));
+    const pack = RequestInput.safeParse({ ...raw, unitType: "retail_pack" });
+    if (!pack.success) return setError("Check the country code and all four pack details.");
     setBusy(true);
     setError("");
     try {
@@ -291,7 +338,7 @@ function Request() {
   const step = ["pending", "researching", "awaiting_review", "published"].indexOf(ticket?.status ?? "");
   return (
     <Page>
-      <AppBar title={receipt ? "Research status" : "Request research"} back />
+      <AppBar title={receipt ? "Research status" : "Request research"} back backTo="/manual" />
       <div className="content">
         {receipt ? (
           <>
@@ -305,9 +352,16 @@ function Request() {
               {["Request received", "Research", "Human review", "Card published"].map((name, i) =>
                 <p className={i <= step ? "done" : ""} key={name}>{i + 1}. {name}{i === step ? " · Current" : ""}</p>)}
             </section>}
-            {ticket?.status === "published" ?
-              <Button onClick={() => openCard(ticket.cardUrl)}>Open reviewed card</Button> :
-              <Button kind="secondary" onClick={() => setRefresh(refresh + 1)}>Refresh status</Button>}
+            {ticket?.status === "published" ? (
+              <Button onClick={() => openCard(ticket.cardUrl)}>Open reviewed card</Button>
+            ) : ticket?.status === "rejected" ? (
+              <>
+                <Button onClick={() => go("/request")}>Submit a new request</Button>
+                <Button kind="secondary" onClick={() => go("/manual")}>Return to lookup</Button>
+              </>
+            ) : (
+              <Button kind="secondary" onClick={() => setRefresh(refresh + 1)}>Refresh status</Button>
+            )}
           </>
         ) : (
           <form className="request-form" onSubmit={submit}>
@@ -331,30 +385,6 @@ function Request() {
   );
 }
 
-// Lookup returns the latest revision. Older saved URLs retain their own signed bytes.
-function History({ card }: { card: Card }) {
-  const [revision, setRevision] = useState<Revision>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    api.download(card.revisionId).then(data => setRevision(Revision.parse(JSON.parse(data.canonicalJson))))
-      .catch(e => setError(api.message(e)));
-  }, [card.revisionId]);
-  return (
-    <>
-      <Intro eyebrow="PUBLICATION RECORD" title="Current revision">{api.packTitle(card.pack)}</Intro>
-      {error ? <p role="alert">{error}</p> : !revision ? <p>Loading revision…</p> :
-        <section className="record">
-          <Info label="Publisher" value={revision.publisher} />
-          <Info label="Published" value={revision.publishedAt} />
-          {revision.correctionReason && <Info label="Correction" value={revision.correctionReason} />}
-          {revision.priorDigest && <Info label="Previous digest" value={revision.priorDigest} />}
-          <a className="text-link" href={"/api/revisions/" + revision.revisionId} download>Download signed revision</a>
-          <p>Use the publisher's public key to verify the download. This screen does not verify it.</p>
-        </section>}
-    </>
-  );
-}
-
 function App() {
   const [path, setPath] = useState(currentPath);
   const [theme, setThemeState] = useState<Theme>(
@@ -363,17 +393,19 @@ function App() {
   useEffect(() => {
     const update = () => setPath(currentPath());
     window.addEventListener("popstate", update);
-
     return () => window.removeEventListener("popstate", update);
   }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
   const setTheme = (next: Theme) => {
     localStorage.setItem("barakah-theme", next);
     setThemeState(next);
   };
-  const screen = window.location.pathname;
+  const screen = window.location.pathname.replace(/\/+$/, "") || "/";
   let route: ReactNode;
   if (screen === "/scan" || screen === "/") route = <Scan />;
-  else if (screen === "/manual") route = <Manual />;
+  else if (screen === "/manual") route = <Manual key={path} />;
   else if (screen === "/request") route = <Request key={path} />;
   else if (screen === "/about") route = <About theme={theme} setTheme={setTheme} />;
   else if (/^\/review(?:\/[^/]+)?$/.test(screen)) route = <Review />;

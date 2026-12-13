@@ -13,8 +13,23 @@ export const issuerDomains = (market: string) => (market === "MY" ? ISSUER_DOMAI
 const onDomain = (host: string, root: string) => host === root || host.endsWith(`.${root}`);
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+// Restrict the second search to known Malaysian brand sites where possible.
+// These domains only guide retrieval. The same pack and passage checks still apply.
+export function manufacturerDomains(pack: PackIdentity) {
+  if (pack.market !== "MY") return undefined;
+  switch (squash(pack.brand)) {
+    case "spritzer": return ["spritzer.com.my"];
+    case "farmfresh": return ["farmfresh.com.my"];
+    case "boh": return ["bohtea.com"];
+  }
+}
+
 export function classify(host: string, pack: PackIdentity): SourceRole {
-  if (ISSUER_DOMAINS.some(root => onDomain(host, root))) return "official_issuer";
+  if (ISSUER_DOMAINS.some(root => onDomain(host, root))) {
+    return pack.market === "MY" ? "official_issuer" : "third_party";
+  }
+  const known = manufacturerDomains(pack);
+  if (known) return known.some(root => onDomain(host, root)) ? "manufacturer" : "third_party";
   const brand = squash(pack.brand);
   // A shop subdomain or a prefix on a reseller's domain is not the brand's site.
   // BOH's official shop uses shop.bohtea.com.

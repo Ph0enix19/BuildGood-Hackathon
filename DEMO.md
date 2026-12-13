@@ -1,77 +1,154 @@
-# BuildGood demonstration and release checks
+# BuildGood demonstration, rehearsal and submission guide
 
-The [organizer's FAQ](https://build.launchgood.com/faq) sets the deadline at **12:59 p.m. Malaysia time on 14 December 2026**. Stop changing the submission when you submit. Keep any shared code and live app unchanged until the organizers announce the winners. The video must run four minutes or less. Code and a live link are optional. If you share a sign-in link, supply the isolated judge account and sample data through the submission form. Keep credentials out of the recording.
+The [organizer FAQ](https://build.launchgood.com/faq) sets the deadline at **12:59 PM Malaysia time on 14 December 2026** (11:59 PM EST on 13 December 2026). Stop modifying submitted code and the live app once submitted, and keep both unchanged until winners are announced. The demo video must run 4 minutes or less. Supply the isolated judge sandbox credentials in the submission form only, never in the recording.
 
 ## Project readiness
 
-This assessment covers the local `backend` integration on 14 December. The production checks used public reads and Vercel metadata only. A blocker refers to the proposed real product demonstration. The team can submit a video without a public deployment.
+This table reflects verified checks on branch `backend` on 14 December 2026. Production deployment verification is completed after merging to `main`. Live provider execution and public card publication still require a physically confirmed retail pack and explicit human approval of the actual findings.
 
-| Component | Current status | What we verified | Remaining work | Owner | Priority | Demo blocker |
-| --- | --- | --- | --- | --- | --- | --- |
-| Backend | Integrated locally | 32 unit and research tests plus 24 Docker tests passed. Both TypeScript checks and production builds passed. | Approve release after rehearsal. | Backend | High | No |
-| Frontend | Connected locally | The browser opened manual entry, name search, a receipt, source details, review and the edited card. Vite proxies API calls to Next.js. | Test the real phone. Finish scanning and the independent verifier. | Person 1 | High | Partial |
-| AI research | Real module bundled | The built Next.js worker used both Tavily searches and Gemini with simulated HTTP responses. Failure checks covered credentials, quota and timeout. | Run once on a confirmed pack. Check provider access and results. | Person 3 and Backend | Highest | Yes |
-| Database | Four frozen migrations | A disposable Docker Postgres 17 database passed migration, concurrency, privacy and rollback tests. | No migration required. We did not inspect the hosted database directly. | Backend | High | No |
-| Authentication | Connected locally | The sign-in exchange, bearer tokens and role checks passed with simulated Supabase Auth. Production returned 401 without a token. | Test real reviewer and judge sign-in after release approval. | Backend | High | For hosted review |
-| Product scanning | Manual entry works | The app rejected the prototype's invalid digits and accepted a valid barcode with leading zeros. The original camera is simulated. | Connect a camera decoder. Match a real scan to the printed number. | Person 1 | Highest | For camera footage |
-| Evidence quality | Stricter matching | Tests cover missing size, other products and variants, unconfirmed markets and reseller domains. The offline Farm Fresh example below passed. | Check the physical label, original passage, publisher, scope and dates. | Person 3 and reviewer | Highest | Yes |
-| Human review | Connected locally | A reviewer compared a passage with fetched text, edited a finding and rejected a different draft. Public lookup kept the rejection private. | A human must review the real draft. | Reviewer | Highest | Yes |
-| Publication | Signed locally | A published receipt opened the card. A correction preserved the original bytes and signed the previous digest. Tests checked tampering. | Obtain explicit approval of the final findings before public publication. | Reviewer and Backend | Highest | For a real card |
-| Judge sandbox | Isolated locally | The judge published one fictional draft and rejected another. Neither appeared in public lookup. | Check the hosted queue without consuming the shared sample decisions. | Backend | High | For judge access |
-| Physical product verification | Waiting for packs | No label photos or confirmed retail codes. The public examples endpoint returned zero packs. | Confirm two distinct packs. Prepare one reviewed example and one unknown pack. | Team lead and Person 3 | Highest | Yes |
-| Production deployment | Older version live | Vercel reported `module_not_found` for `ff7b8c6` and `daba7a6`. The domain serves `92cf95c`. Both AI keys now exist as sensitive Production variables. | Approve a new deployment. Test the domain, both roles and the worker. | Team lead and Backend | High | For live link |
-| End-to-end demonstration | Local simulation passed | The browser completed the real request, callback, review, signing and repeat read with fictional data. No further AI calls occurred. | Record one real run and a second shopper's lookup. | All | Highest | Yes |
-| Hackathon submission | Incomplete | We checked the rules and deadline. We have no evidence of a finished recording or submission. | Record, check playback, disclose tools, complete the form and freeze. | Team lead | Highest | Yes |
+| Area | Status | What is verified | Remaining human or physical dependency |
+| --- | --- | --- | --- |
+| Frontend | Ready | Connected shopper, scanner, manual lookup, request receipt, revision history, browser verifier, reviewer dashboard, dark and light modes and 375 px mobile layout tested in Chrome with zero console errors or overflow. | Test camera scanning on a real phone over HTTPS. |
+| Backend | Ready | All public, receipt, history, publisher key and protected review API routes verified with 40 unit tests and 24 Docker Postgres integration tests. `/api/publisher-key` runs dynamically. | None for code. |
+| AI research | Bundled and tested | Real Tavily and Gemini (`gemini-3.5-flash-lite`) module bundled in `.next/server/`. Preflight checks both keys before spending search credits. Deterministic checks reject fabricated IDs, missing passages, wrong sizes, cartons, wrong markets, invalid or expired dates, duplicate rows, prompt injection and rulings. | Run one live request on a physically confirmed pack to confirm provider quota and real output. |
+| Database | Ready | Four frozen migrations tested on disposable Docker Postgres 17 for RLS, concurrency, privacy, upgrade safety and immutability. | No new migration needed. Never touch hosted migrations directly. |
+| Authentication | Verified locally | Session exchange, bearer validation, role lookup and 401/403 enforcement pass in automated tests and local rehearsal. | Verify real sign-in after deployment without modifying shared data. |
+| Scanning | Verified with generated frames | `@zxing/library` decoded a generated EAN-13 video stream (`0012345678905`) in Chrome, stopped video tracks on completion, handled camera denial and toggled 12-digit UPC-A vs 13-digit EAN-13 confirmation. | Scan a real physical barcode on a phone over HTTPS. |
+| Review workflow | Verified locally | Reviewer opened private draft, compared cited passage inline beside fetched source text, edited statement and scope, approved, published a correction and rejected a second draft privately. | Human reviewer must check and approve any real pack findings before publication. |
+| Signing and verification | Verified locally | RFC 8785 canonical JSON, SHA-256 and Ed25519 signing verified in Node and browser WebCrypto across two linked revisions. Standalone `/verify.html` passed valid revisions and failed 1-character tampering and wrong keys with CSP `default-src 'none'`. | Confirm `/api/publisher-key` against the separately held production public key. |
+| Judge sandbox | Verified locally | Judge account sees only two fictional sandbox drafts, publishes with disposable keys, cannot access public records and leaves `/api/examples` and public lookups unchanged. | Include judge credentials in the submission form only. |
+| Deployment | Clean root build verified | Clean root-only `npm ci && npm run build` succeeded without `frontend/node_modules`. Production client bundles contain zero secrets, server code or prototype fixtures. | Merge PR to `main` and run read-only smoke checks on `https://buildgood-eight.vercel.app`. |
+| Submission | Pending recording | Demo sequence, narration script, physical pack checklist and recovery steps are prepared below. | Confirm physical pack, run live check, record under 4 minutes, submit and freeze. |
 
-## What changed
+## Setup and URLs
 
-GitHub had three remote branches and no open pull requests. [Pull request 2](https://github.com/Ph0enix19/BuildGood-Hackathon/pull/2) is merged. The frontend was on `origin/main`, two commits after `92cf95c`. Research at `ad69908` had two separate commits on that same base. Both research diffs were identical. No older backend, contract, migration or lockfile replaced a newer one. Git merged the package scripts without conflicts.
+Use Node.js 24, npm and Docker Desktop running local Postgres on port 54322.
 
-A clean export of the AI branch passed 27 tests, type checking and the production build. The provider returned `missing_credentials` with both keys absent. We did not repeat or verify the reported live Lipton run. The provider uses a 52 second abort signal inside the worker's 60 second limit. Individual search and extraction limits are 20 and 30 seconds. The default model is `gemini-3.5-flash-lite`. A model can return five gaps. Never describe that outcome as a supported claim.
+```sh
+npm ci
+npm run build
+npm run demo:local
+```
 
-The original Vite app used sample cards, receipts, history and review state. It mixed tea and date evidence, simulated the camera, omitted sign-in and made no API calls. Submitting a request referenced an undefined variable. A clean root build also tried to import Vite plugins absent from the root install. The integrated build shares the design controls, handles the real contracts and keeps the original prototype in an explicit development mode. Next.js builds without a nested install. Vite builds without a root install.
+Verified local URLs during rehearsal:
 
-The [production domain](https://buildgood-eight.vercel.app) still shows the earlier backend preview. We saw an empty `/api/examples` response, an unknown result for a sandbox barcode, a signed-out 401 at `/api/review` and a 404 at `/scan`. No push, production deployment, hosted database change, account change or live provider request took place. [Vercel applies environment changes to new deployments](https://vercel.com/docs/environment-variables/managing-environment-variables). Keep the two provider keys server-only. Their presence does not establish valid access or remaining quota. Preview deployments do not inherit these Production-only keys.
+- Scanner: `http://127.0.0.1:3000/scan`
+- Manual lookup and name search: `http://127.0.0.1:3000/manual`
+- Research request and receipts: `http://127.0.0.1:3000/request`
+- Reviewer and judge workspace: `http://127.0.0.1:3000/review`
+- About and theme toggle: `http://127.0.0.1:3000/about`
+- Portable offline verifier: `http://127.0.0.1:3000/verify.html`
+- Standalone Vite dev server (`npm run frontend:dev`): `http://localhost:5173`
+
+Production URLs:
+
+- App home and scanner: `https://buildgood-eight.vercel.app/scan`
+- Manual lookup: `https://buildgood-eight.vercel.app/manual`
+- Reviewer and judge workspace: `https://buildgood-eight.vercel.app/review`
+- Offline verifier download: `https://buildgood-eight.vercel.app/verify.html`
+- Public catalogue endpoint: `https://buildgood-eight.vercel.app/api/examples`
+- Public signing key endpoint: `https://buildgood-eight.vercel.app/api/publisher-key`
 
 ## Rehearse locally
 
-Run the [root setup](README.md#run-the-complete-rehearsal) with local Docker Postgres on port 54322. On a machine with dependencies and the latest production build, run `npm run demo:local`. The command creates a disposable database and signing key. Only the rehearsal process substitutes the provider and authentication responses. Use fictional data and label any footage as a simulation.
+`npm run demo:local` starts the built Next.js server with a disposable Docker database, a disposable Ed25519 key and simulated Auth, Tavily and Gemini responses. Use fictional data only and label any rehearsal footage as a simulation.
 
-1. Open [manual lookup](http://127.0.0.1:3000/manual). Type `0012345678905` with market `MY`. Request research. Enter brand `Fictional Orchard`, name `Example tea`, variant `Plain` and size `20 sachets`. These values match the [fixture](tests/fixtures/fictional/request.json).
-2. Bookmark the receipt. Repeat the same request before publication. Check that the receipt is unchanged and the pack stays unknown.
-3. Open [review](http://127.0.0.1:3000/review) in another tab. Only in this local rehearsal, use `reviewer@example.invalid` or `judge@example.invalid`. Type any nonempty throwaway text in the password field. Never enter an actual password in the rehearsal.
-4. As the reviewer, open the pack. Expand the source and compare its text with the cited passage. Edit the statement, then publish in this disposable database. The simulation produces one manufacturer claim and four gaps.
-5. Open the card from the receipt. Repeat the barcode lookup in another tab. The terminal should still show just two simulated searches and one simulated extraction. Try a correction with a reason. Use the judge account to check the separate examples.
-6. Press Enter in the terminal. The server stops and the test helper drops only this run's database. Build again after code edits.
+1. Open `http://127.0.0.1:3000/scan`. Confirm camera start, denial fallback or manual lookup.
+2. Open `http://127.0.0.1:3000/manual`. Enter `0012345678905` with market `MY`. Click Look up product and confirm "No reviewed card yet".
+3. Click Request research. Enter brand `Fictional Orchard`, product name `Example tea`, variant `Plain`, pack size `20 sachets` and market `MY`. Submit and note the 48-character receipt in the URL fragment.
+4. Submit the exact same pack again before publication. Confirm the same receipt is returned and public lookup still returns "No reviewed card yet".
+5. Open `http://127.0.0.1:3000/review` in another tab. Sign in with `reviewer@example.invalid` and any nonempty throwaway password (rehearsal only).
+6. Open the pack. Expand "Compare with fetched text" beside the cited passage, edit the statement or source scope and click Approve and publish.
+7. Return to the receipt URL and click Open reviewed card. Tap Sourcing to inspect the source sheet and original link.
+8. Look up `0012345678905` again in another tab or search by name `Example tea`. Check the rehearsal terminal to confirm zero additional simulated Tavily or Gemini calls.
+9. Click View publication record. Verify the signature with the server-supplied key and test a wrong key to confirm rejection. Download the signed revision and `/verify.html`, then test both the original file and a copy with one character edited.
+10. Return to `/review`, publish a correction with a public reason, reload the publication record and confirm both revisions verify and link via `priorDigest`.
+11. Submit a second unknown pack (`036000291452`, `60 sachets`), reject its draft with a private reason in `/review` and confirm the public receipt and lookup hide the draft and private reason.
+12. Sign in to `/review` as `judge@example.invalid` (rehearsal only). Confirm "Judge sandbox · Fictional data", publish one fictional draft and confirm `/api/examples` and public lookups remain unchanged.
+13. Press Enter in the rehearsal terminal to stop Next.js and drop only its disposable database.
 
-Two local browser checks measured 11.2 ms and 33.3 ms for an individual repeat lookup, including response parsing. Both used local Docker data. Neither measures live research or production latency.
+Local simulated repeat lookup measurements were 11.2 ms, 33.3 ms and 33.8 ms against local Docker Postgres. These are local rehearsal numbers, not production latency measurements.
 
-## Physical packs
+## Reviewer and judge workflow
 
-**Prefer Farm Fresh UHT Kurma Milk, 1 L, for the unknown pack.** [Farm Fresh's single-pack page](https://shop.farmfresh.com.my/products/farm-fresh-uht-kurma-milk-1l-x-1-pack) attributes the drink's ingredients to dates and cow's milk. A manually selected excerpt passed the local citation validator as a manufacturer claim about ingredients only. This says nothing about the farms or labour conditions. We did not run Tavily or Gemini. A [retail report](https://www.mystation.com.my/resources/cstore_management/cstore_royalty/reports/PS%20Category%20Sales%20Report%20RYT0873%20202107.pdf#page=6) lists `9555487801462` for Kurma 1 L without confirming the UHT variant. The [issuer directory](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20160914-153452&ty=CO&type=C) lists several formulations. Check the product, facility, certificate holder and size before attributing any record to the pack.
+- **Public reviewer (`reviewer@buildgood.app`).** Signs in at `/review` with email and password. Sessions stay in memory only and expire on reload or sign-out. The reviewer sees the public queue, inspects private AI drafts, compares cited passages inline with fetched source text, sees deterministic validation flags, retries failed jobs (`needs_attention`), edits statements and source scope, publishes first cards, publishes signed corrections with a public reason or rejects drafts with a private reason.
+- **Judge sandbox (`judge@buildgood.app`).** Signs in at `/review`. The database scopes this account exclusively to two pre-seeded fictional sandbox drafts (`20000011` and `20000028`). Publishing signs with a discarded disposable Ed25519 key under publisher `Fictional judge sandbox`. Judge actions cannot start live AI calls, appear in public lookup or alter public cards.
 
-**Try labelled Spritzer Natural Mineral Water as the second pack.** [Spritzer](https://www.spritzer.com.my/our-product/spritzer-natural-mineral-water/) lists 550 ml and 1,250 ml bottles, including label-free variants. Its [sourcing statement](https://www.spritzer.com.my/faqs/) names Taiping, Perak. The [550 ml listing](https://mytarget.my/product/spritzer-mineral-water-600ml/) gives `9556145116058` but also says 600 ml. The [1.25 L listing](https://mytarget.my/product/spritzer-mineral-water-1-25l/) gives `9556145116157`. Both codes pass the checksum. Neither establishes the physical pack. The short extraction passage failed our offline size check because the size list was outside its citation context. The [Chuan Sin directory entry](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20050713-190503&ty=CO&type=C) does not establish the individual bottle size. Keep unsupported findings as "Not checked".
+## Physical product checklist
 
-**Tea is a backup.** [BOH's 20 bag Cameronian Gold Blend](https://shop.bohtea.com/product/boh-cameronian-gold-blend-teabag-sachet-20s/) describes the tea varieties. The [issuer directory](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20050525-152518&ty=CO&type=C) lists the blend without an exact sachet count. Do not reuse the prototype's invalid barcode or infer a growing location from a plant variety.
+Do not publish any real product card until a human has physically inspected the retail pack and explicitly approved the five findings. Online store listings cannot establish a retail barcode or bottle size.
 
-For each individual retail pack, supply a front photo showing the variant and net quantity, a straight-on barcode photo with every digit legible, and back or side photos of the ingredients, manufacturer, bottler or importer, facility address and certification mark. Include any printed reference number, date or lot code. Type the digits with leading zeros and give the purchase country, shop, city and date. Confirm that the scanner and printed digits agree. Keep photos in the ignored private folder. Do not submit an outer shipping code.
+Two Malaysian candidate packs have manufacturer domain targeting ready (`spritzer.com.my` and `farmfresh.com.my`):
 
-## Recording priorities
+1. **Farm Fresh UHT Kurma Milk, 1 L** (preferred unknown pack). [Farm Fresh's single-pack page](https://shop.farmfresh.com.my/products/farm-fresh-uht-kurma-milk-1l-x-1-pack) states dates and cow's milk ingredients. A retail report lists `9555487801462` without confirming UHT. Check the [JAKIM directory](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20160914-153452&ty=CO&type=C) against the printed facility and pack size.
+2. **Spritzer Natural Mineral Water, 550 ml or 1.25 L labelled bottle** (second pack). [Spritzer](https://www.spritzer.com.my/our-product/spritzer-natural-mineral-water/) lists 550 ml and 1,250 ml bottles and its [FAQ](https://www.spritzer.com.my/faqs/) names Taiping, Perak. Retail listings show `9556145116058` (with conflicting 550 ml vs 600 ml text) and `9556145116157` (1.25 L). Check the [Chuan Sin JAKIM entry](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20050713-190503&ty=CO&type=C) against the physical bottle.
 
-The [Moonshot rubric](https://build.launchgood.com/tracks) gives each question up to five points. This order reflects the team's remaining risks.
+Provide all nine items per physical pack in the gitignored `private/` folder:
 
-1. **Works.** Record a real request, a private draft, human review and a repeat lookup. Count calls before and after the lookup.
-2. **Moonshot.** Show how the reviewer checks the exact pack and why the next shopper can reuse the result. Show the source beside the proposed text.
-3. **Useful.** Start with a shopper choosing a drink for iftar. Show the question the evidence can answer and one it cannot.
-4. **Clear.** Keep the video under four minutes. Identify any typed input, simulation or replay. Show the reason for a gap.
-5. **Creative.** Show the reusable reviewed card. A signed correction is optional if the main flow is complete.
+- [ ] Front packaging photograph showing brand, product name, variant and net volume or count.
+- [ ] Straight-on barcode photograph with every printed digit legible on the individual retail pack (never an outer carton).
+- [ ] Typed barcode digits including leading zeros, confirmed to match the scanner output.
+- [ ] Back and side label photographs showing ingredients and nutrition/origin text.
+- [ ] Printed manufacturer, bottler or importer name and facility address.
+- [ ] Printed certification mark, issuer logo and any certificate or reference number.
+- [ ] Exact variant wording as printed on the pack.
+- [ ] Exact net size or sachet count as printed on the pack.
+- [ ] Purchase country (`MY`), store name, city and purchase date.
 
-## Live run and release
+## Four-minute demo sequence and narration script
 
-The team lead must approve a push, merge or production deployment first. Merging to `main` deploys automatically. Run the real provider only after physical confirmation. Use an isolated local database for development, keep live keys out of tests, and do not write production data during a test. A local live run needs separate secure key input. The Vercel secrets are write-only under [Vercel's secret settings](https://vercel.com/docs/environment-variables/sensitive-environment-variables).
+Target total runtime: **3 minutes 35 seconds** (under the 4-minute hard cap). Keep all passwords out of the screen recording. Label any prerecorded or simulated segment on screen.
 
-For one controlled run, time the worker attempt separately from the human decision. Count retrieved results separately from the cleaned sources retained in the draft. Record supported and unresolved rows, private storage, reviewer edits and the decision. Obtain explicit approval of the actual findings before publishing any public card. Record the receipt result, signed revision, repeat lookup duration and provider call count before and after. Leave unavailable measurements unreported.
+### 0:00 to 0:30 — Shopper problem and unknown pack scan
 
-Person 1 should connect the camera to the same barcode validation used by manual entry. Test a phone over HTTPS, camera denial, loading and retry. The current publication record downloads the latest signed revision. It lacks independent verification and a complete timeline. Verify the original and modified fixture with the separate test key. Follow `nextRevisionUrl` from an older saved download. The current public contract does not offer a reverse list of earlier revision IDs.
+Action: Open `/scan` on phone over HTTPS (or `/manual` if desktop). Scan the physical unknown pack (or show real scan landing on `/manual?scan=...` to confirm every digit). Look up the barcode. Show "No reviewed card yet".
 
-Person 3 should compare the exact pack, passage and source owner. Brand matching is a heuristic. The validator cannot establish domain ownership or truth by itself. Preserve its rejection reasons and keep the reviewed claim within what the source actually says.
+Narration: "Before iftar in Malaysia, shoppers want to know what is actually verified about a product on the shelf, not an invented score or religious ruling. Barakah Scan checks five specific questions for one exact retail pack: halal certification, sourcing, wages, corporate financing and campaign match. I scan this exact bottle, confirm the printed digits and look it up. No reviewed card exists yet, so we show an honest unknown instead of guessing."
+
+### 0:30 to 1:10 — Explicit research request and deduplicated receipt
+
+Action: Click Request research. Enter exact pack details from the label and submit. Note the 48-character receipt. Submit the exact same pack a second time and show the identical receipt. Show public lookup still returns unknown.
+
+Narration: "Requesting research starts a real background worker with Tavily searching official issuer registers and the manufacturer's own site, followed by Gemini extracting five rows. If a second shopper requests the same pack while research is open, the database reuses the exact same receipt and runs only one job. While the draft waits for human review, the public catalogue stays unknown and never leaks unverified AI output."
+
+### 1:10 to 2:05 — Private draft, deterministic validation and human review
+
+Action: Switch to `/review` (already signed in before recording, or blur login). Open the pack. Expand "Compare with fetched text" beside the cited passage. Point out the deterministic validation flags on unchecked rows. Edit the wording and source scope, then click Approve and publish.
+
+Narration: "Inside the private reviewer workspace, every AI claim must pass deterministic checks before a human even sees it. Fabricated source IDs, missing passages, wrong pack sizes, cartons, expired certificates, third-party blogs, prompt injection and religious rulings are downgraded to Not checked with explicit flags. Here I compare the cited passage directly against the fetched page text, tighten the exact pack scope so we never overclaim, and publish a signed revision."
+
+### 2:05 to 2:45 — Instant reuse on second scan with zero AI calls
+
+Action: Open the original receipt and tap Open reviewed card. Open the source detail sheet and original source link. On a second browser tab or phone, look up the same barcode again and show the card loads immediately without calling Tavily or Gemini again.
+
+Narration: "Back on the shopper's receipt, the reviewed card is now live. Tapping any supported finding shows the exact publisher, scope, check date and original source link. Unsupported topics explain why they are Not checked instead of faking certainty. Now a second shopper scans the exact same barcode: the app serves the signed card immediately from Postgres with zero additional AI calls."
+
+### 2:45 to 3:35 — Signed correction, offline verification and honest scope
+
+Action: Publish a small genuine scope clarification as Revision 2, open View publication record, verify both signatures and the intact `priorDigest` chain. Switch to `/verify.html`, verify the downloaded JSON, then upload a 1-character tampered copy and show it fail with digest mismatch. Briefly mention the isolated judge sandbox.
+
+Narration: "If evidence changes, reviewers publish a correction with a public reason. Every revision is canonicalized under RFC 8785, hashed with SHA-256 and signed with Ed25519, linking back to the prior digest. Anyone can verify revisions in the browser or download our standalone offline verifier, which runs with network access disabled. The original download verifies; changing a single letter breaks the digest check immediately. Judges can test the full review flow safely in the isolated judge sandbox without touching public cards. Barakah Scan turns one shopper's question into a reusable, verifiable evidence record for the next shopper."
+
+## Failure recovery during recording
+
+- **Tavily or Gemini timeout or quota error.** The receipt moves cleanly to `needs_attention` without losing the request. In `/review`, click Retry research once. If the provider remains down, fall back to a clearly labeled pre-recorded live run or local rehearsal clip, and state the disclosure aloud and on screen.
+- **Camera permission denied or poor lighting.** Use the built-in "Enter barcode or product name" fallback and type the printed digits directly.
+- **Stale edit conflict (HTTP 409).** Two tabs edited the same pack. Click Reload latest record, verify the current revision and resubmit.
+- **Database or signing error (HTTP 503).** The Postgres transaction rolls back completely, leaving prior published revisions intact. Retry after confirming environment variables.
+
+## Honest disclosure of live vs simulated functionality
+
+- **Automated and local rehearsal checks.** All 40 unit and research tests, 24 Docker Postgres tests and the 25-step local Chrome rehearsal used mocked Supabase Auth, mocked Tavily and Gemini HTTP responses, a disposable Docker database, a disposable Ed25519 key and fictional pack data. Camera decoding in Chrome used a generated EAN-13 video stream (`canvas.captureStream`) because no webcam or physical pack was attached.
+- **Production deployment.** Production runs Next.js on Vercel (Singapore `sin1`, Fluid Compute 300 s) with hosted Supabase Postgres 17, Supabase Auth and real server-side signing and provider configuration. No live Tavily or Gemini call has been executed and no real product card has been published yet because physical pack confirmation and human approval of findings have not occurred.
+- **User testing.** No shopper usability study or production latency benchmark has been run. Do not report unmeasured shopper interviews or treat local Docker timings as production latency.
+
+## Final submission checklist
+
+- [ ] Capture all 9 physical pack verification items in `private/` for your chosen Malaysian pack(s).
+- [ ] Test camera scanning on a real phone over HTTPS at `https://buildgood-eight.vercel.app/scan`.
+- [ ] Run one controlled live research request on the physically confirmed pack and inspect the private draft in `/review` as `reviewer@buildgood.app`.
+- [ ] Explicitly review and approve every finding before clicking Approve and publish.
+- [ ] Verify `/api/publisher-key` matches your independently held production public key hex, and test `/verify.html` on a downloaded real revision plus a 1-character modified copy.
+- [ ] Record and watch back the full demo video (under 4 minutes, clear audio, no passwords visible, honest labels on any replay or simulation).
+- [ ] Fill the BuildGood submission form with the live link (`https://buildgood-eight.vercel.app`), GitHub repo link, demo video, AI tool disclosure and isolated judge sandbox credentials (`judge@buildgood.app`) in the judge access field.
+- [ ] Submit before **12:59 PM Malaysia time on 14 December 2026** and freeze all code and live deployments until winners are announced.

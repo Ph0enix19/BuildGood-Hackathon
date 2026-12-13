@@ -1,6 +1,6 @@
-import { ResearchDraft, Topic, WorkerResult, type PackIdentity } from "@/contracts";
-import { ExtractionOutput, geminiExtract, tavilySearch } from "./providers";
-import { buildSources, countryName, issuerDomains } from "./sources";
+import { Topic, WorkerResult, type PackIdentity } from "@/contracts";
+import { checkCredentials, ExtractionOutput, geminiExtract, tavilySearch } from "./providers";
+import { buildSources, countryName, issuerDomains, manufacturerDomains } from "./sources";
 import { ResearchError, type Deps, type SearchRequest } from "./types";
 import { validateRows } from "./validate";
 
@@ -16,9 +16,11 @@ export const defaultDeps: Deps = {
 export function searchRequests(pack: PackIdentity): SearchRequest[] {
   const country = countryName(pack.market);
   const exact = `${pack.brand} ${pack.name} ${pack.variant} ${pack.size}`;
+  const manufacturer = manufacturerDomains(pack);
   return [
     { query: `${exact} ${country} halal certificate issuer register ${pack.barcode}`, includeDomains: issuerDomains(pack.market) },
-    { query: `${exact} ${country} manufacturer supplier sourcing ownership` },
+    manufacturer ? { query: `${exact} ${country}`, includeDomains: manufacturer }
+      : { query: `${exact} ${country} manufacturer supplier sourcing ownership` },
   ];
 }
 
@@ -27,10 +29,14 @@ const fail = (code: string, reason: string): WorkerResult => ({ ok: false, code,
 export async function runResearch(pack: PackIdentity, deps: Deps = defaultDeps): Promise<WorkerResult> {
   const signal = AbortSignal.timeout(DEADLINE_MS);
   try {
+    if (deps === defaultDeps) checkCredentials();
     const today = deps.today();
     const requests = searchRequests(pack);
     const results = await Promise.all(requests.map(r => deps.search(r, signal)));
-    const sources = buildSources(results.flatMap((hits, i) => hits.map(hit => ({ hit, query: requests[i].query }))), pack, today);
+    // Interleave both searches so the issuer list cannot crowd out the brand.
+    const hits = Array.from({ length: Math.max(...results.map(r => r.length)) }, (_, i) =>
+      results.flatMap((list, j) => list[i] ? [{ hit: list[i], query: requests[j].query }] : []));
+    const sources = buildSources(hits.flat(), pack, today);
 
     let proposed: ExtractionOutput["rows"] = [];
     if (sources.length) {
@@ -38,7 +44,7 @@ export async function runResearch(pack: PackIdentity, deps: Deps = defaultDeps):
       // Models sometimes return the bare array instead of { rows }.
       const out = ExtractionOutput.safeParse(Array.isArray(raw) ? { rows: raw } : raw);
       if (!out.success) throw new ResearchError("invalid_response", "The extraction did not match the required structure.");
-      proposed = out.data.rows.filter((r, i, all) => all.findIndex(x => x.topic === r.topic) === i) as typeof proposed;
+      proposed = out.data.rows;
     }
     const rows = sources.length ? validateRows(proposed, pack, sources, today)
       : Topic.options.map(topic => ({ topic, proposedStatus: "Not checked" as const,

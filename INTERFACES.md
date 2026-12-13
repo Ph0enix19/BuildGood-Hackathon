@@ -22,6 +22,9 @@ import {
 | `GET /api/examples` | The server returns `{"examples":[]}` until a reviewer publishes real cards. Entries contain the complete pack and its ID. |
 | `POST /api/requests` | Send the full [request](tests/fixtures/fictional/request.json) as `application/json`. Read the [pending response](tests/fixtures/fictional/pending.json) or open the existing card when the status is `published`. |
 | `GET /api/requests/{receipt}` | The response contains only the receipt and status. A published receipt also includes `cardUrl`. |
+| `GET /api/publisher-key` | Returns the server's 64-character lowercase hex Ed25519 public key as JSON (`TrustedPublicKey`). Compare with an independently obtained key before trusting signatures. |
+| `GET /api/revisions/{id}` | Returns one `SignedDownload` envelope with `canonicalJson`, `digestHex`, `signatureBase64` and `nextRevisionUrl`. |
+| `GET /api/revisions/{id}/history` | Returns `RevisionHistory`, walking signed `priorDigest` links from the requested revision back to the initial revision. |
 | `POST /api/review/{packId}/retry` | A public reviewer can retry a failed job. Send a Supabase bearer token and a `RetryAction` body with `jobId`. Success returns HTTP 202 with `{"status":"pending"}`. |
 
 Use this fictional request body for local tests.

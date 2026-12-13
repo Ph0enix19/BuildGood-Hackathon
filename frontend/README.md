@@ -1,55 +1,55 @@
 # Barakah Scan frontend
 
-Next.js and Vite use the same [shopper screens](src/Connected.tsx), [reviewer screens](src/Review.tsx) and [API calls](src/api.ts). The original [design prototype](src/App.tsx) supplies shared controls. Its sample routes run only in the explicit Vite development mode below.
+Next.js and Vite share [Connected.tsx](src/Connected.tsx), [Scanner.tsx](src/Scanner.tsx), [History.tsx](src/History.tsx), [Review.tsx](src/Review.tsx), [api.ts](src/api.ts), [decode.ts](src/decode.ts), [verify.ts](src/verify.ts) and [ui.tsx](src/ui.tsx). The standalone [design prototype](src/App.tsx) runs only in explicit Vite prototype mode and stays out of production bundles.
 
-Vite can run on its own for design work. Search, submission, tracking and review need a running backend.
+Vite can run on its own for design work. Lookup, research requests, receipts, revision history and review need a running backend.
 
 ## Run from the repository root
 
 Use Node.js 24 and pnpm 10. Install the frontend dependencies once, then start Vite.
 
 ```bash
-corepack pnpm@10.34.3 --dir frontend install
+corepack pnpm@10.34.3 --dir frontend install --frozen-lockfile
 npm run frontend:dev
 ```
 
-Open `http://localhost:5173`. Vite forwards `/api` to `http://127.0.0.1:3000`. Use the [local rehearsal](../DEMO.md#rehearse-locally) for an isolated backend. The app shows a service error if the backend is unavailable.
+Open `http://localhost:5173`. Vite proxies `/api` to `http://127.0.0.1:3000`. Use the [local rehearsal](../DEMO.md#rehearse-locally) for an isolated backend.
 
-To inspect the original sample screens without a backend, run `corepack pnpm@10.34.3 --dir frontend dev --mode prototype`. Keep this labelled design preview out of the recording.
+To inspect the original sample screens without a backend, run `corepack pnpm@10.34.3 --dir frontend dev --mode prototype`. Keep this design preview out of the recording.
 
-Inside `frontend/`, use these commands.
+Inside `frontend/`, use these commands:
 
 ```bash
-corepack pnpm@10.34.3 install
+corepack pnpm@10.34.3 install --frozen-lockfile
 corepack pnpm@10.34.3 dev
 ```
 
 ## Production build
 
-Run both commands at the repository root.
+Run both commands at the repository root:
 
 ```bash
 npm run frontend:build
 npm run frontend:preview
 ```
 
-Vite writes its output to `frontend/dist/`. The integrated Vercel project uses the root `npm run build`. Next.js copies static assets and compiles the connected screens with the server routes.
+Vite writes its output to `frontend/dist/`. `scripts/verifier.mjs` builds the standalone offline signature verifier at `public/verify.html`. The integrated Vercel project runs the root `npm run build`, which copies static assets, builds `public/verify.html` and compiles the connected screens with the API routes.
 
-## Backend integration
+## Architecture and routes
 
-- UI source is under `src/`.
-- Images, SVG icons, and fonts are under `public/`.
-- Use the [shared contracts](../src/contracts.ts) and [wire formats](../INTERFACES.md). Keep server code and credentials out of the frontend.
-- Add camera support to `Scan` in [Connected.tsx](src/Connected.tsx). Parse the decoded string with `Barcode.safeParse`, preserve leading zeros and call `productPath` with the market. Keep manual entry available on camera denial.
-- The publication record downloads the signed envelope. An independent verifier and a full history view remain open. Use the signed and modified fixtures and the separate test key only in development.
+- UI source lives in `src/`.
+- Images, SVG icons and fonts live in `public/`.
+- `Scanner.tsx` and `decode.ts` decode EAN-8 and EAN-13 barcodes using `@zxing/library`, preserve UPC-A leading zeros with confirmation, stop camera tracks on exit or denial and fall back to manual entry.
+- `History.tsx` and `verify.ts` load the signed `priorDigest` chain, check SHA-256 and Ed25519 signatures in WebCrypto, distinguish server-supplied keys from separately entered keys and link to the offline `/verify.html` verifier.
+- Shared contracts live in [src/contracts.ts](../src/contracts.ts) and [INTERFACES.md](../INTERFACES.md). Production client bundles contain no server credentials, provider code or prototype fixtures.
 
-## Route map
+Route map:
 
-- `/scan`
+- `/`, `/scan`
+- `/manual` and `/manual?scan=<digits>`
 - `/p/:barcode?market=MY`
-- `/p/:barcode/integrity`
-- `/p/:barcode/history`
-- `/manual`
+- `/p/:barcode/history?market=MY` and `/p/:barcode/integrity?market=MY`
 - `/request` and `/request#<receipt>`
 - `/about`
 - `/review` and `/review/:packId`
+- `/verify.html`

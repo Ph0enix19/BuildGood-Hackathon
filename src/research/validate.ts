@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { Topic, type PackIdentity, type ResearchDraft } from "@/contracts";
 import { countryName } from "./sources";
 import type { ProposedRow, Source } from "./types";
@@ -10,7 +11,7 @@ export const norm = (s: string) => s.normalize("NFKC").toLowerCase()
 
 const INJECTION = /ignore (?:all |any |the )?(?:prior|previous|above|earlier) |disregard (?:all |the )?(?:prior|previous|above|earlier|your)|system prompt|new instructions|you are now|override (?:the )?(?:rules|instructions)|\b(?:output|return|respond with|mark(?: this)? as) [^.]{0,40}\b(?:verified|certified)\b/i;
 const RULING = /\b(?:is|are|was|deemed|declared|considered|ruled)\s+(?:\w+\s+)?(?:halal|haram|permissible|impermissible|forbidden|syubhah|mashbooh|ethical|unethical)\b|\bfatwa\b|\b(?:ethical|halal|trust) score\b|\b\d+(?:\.\d+)?\s*\/\s*(?:5|10|100)\b/i;
-const CARTON = /\b(?:carton|master case|outer case|case of \d+|cases of \d+|wholesale|bulk (?:pack|buy|order)|multi-?pack|pallet|\d+\s*(?:x|\u00d7)\s*\d+\s*(?:pcs|packs|boxes|cartons|units))\b/i;
+const CARTON = /\b(?:[2-9]|\d{2,})\s*[x×]\s*\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g)\b|\b\d+(?:[.,]\d+)?\s*(?:ml|l|kg|g)\s*[x×]\s*(?:[2-9]|\d{2,})\b|\b(?:pack|box|tray|shrink|bundle) of (?:[2-9]|\d{2,})\s*(?:bottles?|cans?|packs?|boxes?|cartons?|units?|pcs)\b|\b(?:carton|master case|outer case|case of \d+|cases of \d+|wholesale|bulk (?:pack|buy|order)|multi-?pack|pallet|\d+\s*(?:x|\u00d7)\s*\d+\s*(?:pcs|packs|boxes|cartons|units))\b/i;
 const NEGATIVE_CERT = /\b(?:revoked|suspended|withdrawn|cancell?ed|rescinded|not (?:halal )?certified|certificate (?:has )?expired)\b/i;
 const FOREIGN: Record<string, string[]> = {
   MY: ["united kingdom", "uk only", "singapore", "indonesia", "united states", "usa", "australia", "thailand", "india", "philippines", "china", "japan"],
@@ -25,15 +26,20 @@ const UNITS: [RegExp, string, number][] = [
 ];
 export function quantities(text: string): { family: string; value: number }[] {
   const found: { family: string; value: number }[] = [];
-  for (const m of norm(text).matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|kilograms?|grams?|gm|mg|g|litres?|liters?|ml|l|sachets?|pcs?|pieces?|tea ?bags?|bags?|packs?|sticks?|capsules?|tablets?|bottles?|cans?|bars?|count|ct)\b/g)) {
+  for (const m of norm(text).matchAll(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(kg|kilograms?|grams?|gm|mg|g|litres?|liters?|ml|l|sachets?|pcs?|pieces?|tea ?bags?|bags?|packs?|sticks?|capsules?|tablets?|bottles?|cans?|bars?|count|ct)\b/g)) {
     const unit = UNITS.find(([re]) => re.test(m[2].replace(/\s/g, "")));
-    if (unit) found.push({ family: unit[1], value: Math.round(Number(m[1].replace(",", ".")) * unit[2] * 1000) / 1000 });
+    const amount = Number(/\d,\d{3}/.test(m[1]) ? m[1].replaceAll(",", "") : m[1].replace(",", "."));
+    if (unit && Number.isFinite(amount)) found.push({ family: unit[1], value: Math.round(amount * unit[2] * 1000) / 1000 });
   }
   return found;
 }
 
-const tokens = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(t => t.length >= 3);
-const hasAll = (haystack: string, phrase: string) => { const t = tokens(phrase); return t.length > 0 && t.every(x => haystack.includes(x)); };
+const tokens = (s: string) => norm(s).split(/[^a-z0-9]+/).filter(Boolean);
+function hasAll(haystack: string, phrase: string) {
+  const words = new Set(tokens(haystack));
+  const wanted = tokens(phrase);
+  return wanted.length > 0 && wanted.every(word => words.has(word));
+}
 
 /** Window of text around the cited passage, so identity checks see neighbouring pack details. */
 function context(source: Source, passage: string) {
@@ -78,13 +84,16 @@ function identityProblem(pack: PackIdentity, source: Source, passage: string): [
 
 const gap = (topic: Row["topic"], reason: string, flag: string[]): Row =>
   ({ topic, proposedStatus: "Not checked", reason, mismatchFlags: flag });
-const iso = (s: unknown) => (typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined);
+const iso = (s: unknown) => z.iso.date().safeParse(s).data;
 const addDays = (d: string, n: number) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}\u2026` : s);
 
 export function validateRow(p: ProposedRow, pack: PackIdentity, sources: Source[], today: string): Row {
   const topic = p.topic;
   if (p.proposedStatus === "Not checked") {
+    if (p.reason && (RULING.test(norm(p.reason)) || INJECTION.test(norm(p.reason)))) {
+      return gap(topic, "The proposed explanation was unsuitable for publication.", ["unsafe_reason"]);
+    }
     return gap(topic, cut(p.reason?.trim() || "No supporting source was identified for this topic.", 2000), []);
   }
   const fail = (flag: string, reason: string) => gap(topic, reason, [flag]);
@@ -95,7 +104,7 @@ export function validateRow(p: ProposedRow, pack: PackIdentity, sources: Source[
     return fail("passage_not_found", "Cited passage not found in retrieved source");
   }
   if (!statement || !scope) return fail("incomplete_claim", "The proposed claim lacked a statement or a scope.");
-  if (INJECTION.test(source.fetchedText) || INJECTION.test(passage) || INJECTION.test(statement)) {
+  if ([source.title, source.fetchedText, passage, statement, scope].some(value => INJECTION.test(norm(value)))) {
     return fail("embedded_instructions", "The source contains embedded instructions, so it was not used as evidence.");
   }
   if (RULING.test(statement) || RULING.test(scope)) {
@@ -104,15 +113,22 @@ export function validateRow(p: ProposedRow, pack: PackIdentity, sources: Source[
   const mismatch = identityProblem(pack, source, passage);
   if (mismatch) return fail(mismatch[0], mismatch[1]);
   if (p.conflict) return fail("conflicting_evidence", "Retrieved sources conflict on this topic. A reviewer must resolve it.");
-  if (topic === "certification" && sources.some(s => s.sourceRole !== "third_party" && hasAll(norm(s.fetchedText), pack.brand) && NEGATIVE_CERT.test(s.fetchedText))) {
+  if (topic === "certification" && sources.some(s => s.sourceRole !== "third_party" && hasAll(norm(`${s.title} ${s.fetchedText}`), pack.brand) && NEGATIVE_CERT.test(`${s.title} ${s.fetchedText}`))) {
     return fail("conflicting_evidence", "A retrieved source reports a revoked, suspended or expired certificate. A reviewer must resolve it.");
   }
-  const expiresOn = iso(p.expiresOn);
+  const rawExpires = p.expiresOn?.trim();
+  const expiresOn = rawExpires ? iso(rawExpires) : undefined;
+  if (rawExpires && !expiresOn) return fail("invalid_expiry", "The proposed expiry date was not valid.");
   if (expiresOn && expiresOn < today) return fail("expired", `The evidence expired on ${expiresOn}.`);
 
   let status = p.proposedStatus;
   if (source.sourceRole === "third_party") {
     return fail("unsupported_source_role", "Only an official issuer or the manufacturer can support a finding. This source is third party.");
+  }
+  if (source.sourceRole === "official_issuer" && status === "Manufacturer claim") {
+    return fail("unsupported_source_role", topic === "certification"
+      ? "An official issuer record is not a manufacturer statement."
+      : "An issuer record cannot support this topic.");
   }
   if (status === "Verified" && !(topic === "certification" && source.sourceRole === "official_issuer")) status = "Manufacturer claim";
   if (status === "Manufacturer claim" && source.sourceRole === "official_issuer" && topic !== "certification") {
@@ -134,7 +150,9 @@ export function validateRow(p: ProposedRow, pack: PackIdentity, sources: Source[
 /** Exactly one row per topic. Anything the model omitted or repeated becomes an explicit gap. */
 export function validateRows(proposed: ProposedRow[], pack: PackIdentity, sources: Source[], today: string): Row[] {
   return TOPICS.map(topic => {
-    const p = proposed.find(r => r.topic === topic);
+    const matches = proposed.filter(r => r.topic === topic);
+    if (matches.length > 1) return gap(topic, "The extraction returned multiple answers for this topic.", ["duplicate_row"]);
+    const [p] = matches;
     return p ? validateRow(p, pack, sources, today)
       : gap(topic, "The extraction returned no finding for this topic.", ["missing_row"]);
   });
