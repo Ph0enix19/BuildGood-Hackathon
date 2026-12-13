@@ -28,6 +28,10 @@ _Avoid_: Failed, haram
 A shopper's explicit request for the team to investigate a **Retail pack**. A receipt acknowledges the request without promising a finding.
 _Avoid_: Review decision
 
+**Research draft**:
+A private set of proposed findings for a **Retail pack**. A reviewer checks each statement against its source before deciding what to publish.
+_Avoid_: Verified finding, published card
+
 **Revision**:
 A published version of an **Evidence card**. A correction creates a new version and preserves the earlier one.
 _Avoid_: Draft
