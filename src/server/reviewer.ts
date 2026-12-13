@@ -1,9 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { query } from "./db";
+import { json, withStorage } from "./http";
 
-// For the protected routes in the next milestone. Supabase Auth verifies the bearer token.
-export async function reviewerScope(request: Request) {
+export type Reviewer = { id: string; scope: "public" | "sandbox" };
+
+// Keep the scope-only interface for retry. Decisions also need the verified user ID.
+export function reviewerScope(request: Request): Promise<Reviewer["scope"] | null>;
+export function reviewerScope(request: Request, identity: true): Promise<Reviewer | "forbidden" | null>;
+export async function reviewerScope(request: Request, identity = false) {
   const bearer = request.headers.get("authorization");
   if (!bearer?.match(/^Bearer [^\s]+$/i)) return null;
   const url = process.env.SUPABASE_URL;
@@ -16,7 +21,16 @@ export async function reviewerScope(request: Request) {
   if (!response.ok) return null;
   const { id } = z.object({ id: z.uuid() }).parse(await response.json());
   const [reviewer] = await query("select role from buildgood.reviewers where user_id = $1", [id]);
-  if (reviewer?.role === "judge_sandbox") return "sandbox";
-  if (reviewer?.role === "reviewer") return "public";
-  return null;
+  const scope = reviewer?.role === "judge_sandbox" ? "sandbox" : reviewer?.role === "reviewer" ? "public" : null;
+  if (!identity) return scope;
+  return scope ? { id, scope } satisfies Reviewer : "forbidden";
+}
+
+export function withReviewer(request: Request, action: (reviewer: Reviewer) => Promise<Response>) {
+  return withStorage(async () => {
+    const reviewer = await reviewerScope(request, true);
+    if (!reviewer) return json({ error: "unauthorized" }, 401);
+    if (reviewer === "forbidden") return json({ error: "forbidden" }, 403);
+    return action(reviewer);
+  });
 }

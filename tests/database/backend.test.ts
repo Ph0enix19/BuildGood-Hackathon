@@ -1,16 +1,13 @@
-import { before, after, test } from "node:test";
+import { db, setupDatabase } from "./local";
+import { before, test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign, createHash, randomUUID } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
-import { Client } from "pg";
 import canonicalize from "canonicalize";
-import { localDatabase } from "../../scripts/local-db";
 import { GET as lookup } from "@/app/api/lookup/route";
 import { GET as examples } from "@/app/api/examples/route";
 import { GET as status } from "@/app/api/requests/[receipt]/route";
 import { POST } from "@/app/api/requests/route";
 import { POST as retry } from "@/app/api/review/[packId]/retry/route";
-import { closeDatabase } from "@/server/db";
 import { claimJob, finishJob, runOne } from "@/server/worker";
 import { reviewerScope } from "@/server/reviewer";
 import { WorkerResult, type ResearchPack } from "@/contracts";
@@ -18,34 +15,8 @@ import pack from "../fixtures/fictional/request.json";
 import worker from "../fixtures/fictional/worker.json";
 import signed from "../fixtures/fictional/signed.json";
 
-const url = localDatabase();
-const admin = new Client({ connectionString: url.href });
-const name = "buildgood_test_" + randomUUID().replaceAll("-", "");
-url.pathname = "/" + name;
-const db = new Client({ connectionString: url.href });
-let created = false;
 const result = WorkerResult.parse(worker);
-
-before(async () => {
-  await admin.connect();
-  await admin.query("create database " + name + " template template0");
-  created = true;
-  await db.connect();
-  // New databases share the local Supabase roles. Only the auth user ID is needed for the FK.
-  await db.query("create schema auth; create table auth.users(id uuid primary key)");
-  for (const file of readdirSync("supabase/migrations").filter(file => file.endsWith(".sql")).sort()) {
-    await db.query(readFileSync("supabase/migrations/" + file, "utf8"));
-  }
-  process.env.DATABASE_URL = url.href;
-  process.env.TRUSTED_CLIENT_IP_HEADER = "x-test-client";
-});
-
-after(async () => {
-  await closeDatabase();
-  await db.end();
-  if (created) await admin.query("drop database " + name);
-  await admin.end();
-});
+before(setupDatabase);
 
 function submit(body = pack, ip = "127.0.0.1") {
   return POST(new Request("http://localhost/api/requests", {
@@ -148,7 +119,7 @@ test("parallel duplicates share one receipt and the AI draft stays private throu
   await checkProgress(receipt, "awaiting_review");
   assert.deepEqual(await find("barcode=" + pack.barcode + "&market=MY"), { kind: "unknown" });
   assert.deepEqual(await (await examples()).json(), { examples: [] });
-  const drafts = await db.query("select draft,pack_id from buildgood.research_drafts");
+  const drafts = await db.query("select draft,pack_id from buildgood.research_drafts where catalog_scope='public'");
   assert.deepEqual(drafts.rows.map(row => row.draft), [worker.draft]);
   assert.deepEqual(await find("packId=" + drafts.rows[0].pack_id), { kind: "unknown" });
   assert.equal((await (await submit()).json()).receipt, receipt);
@@ -184,7 +155,7 @@ test("timeouts, exceptions, missing providers and malformed drafts stay recovera
     assert.equal(await runOne(provider, { timeoutMs: 20 }), "needs_attention");
     await checkProgress(ticket.receipt, "needs_attention");
   }
-  assert.equal((await db.query("select * from buildgood.research_drafts")).rowCount, 1);
+  assert.equal((await db.query("select * from buildgood.research_drafts where catalog_scope='public'")).rowCount, 1);
 });
 
 test("known pack and size choice use only current public revisions and call no provider", async () => {

@@ -9,7 +9,8 @@ Backend owns the contracts, routes, server code and migrations. Frontend owns th
 ```ts
 import {
   Barcode, Examples, LookupResponse, RequestInput, RequestResponse, RequestStatus,
-  PublishAction, RejectAction, RetryAction, SignedDownload, TrustedPublicKey,
+  PublishAction, RejectAction, RetryAction, ReviewQueue, ReviewDetail,
+  ReviewDecision, ReviewConflict, SignedDownload, TrustedPublicKey,
 } from "@/contracts";
 ```
 
@@ -81,15 +82,259 @@ Use [signed.json](tests/fixtures/fictional/signed.json), [modified.json](tests/f
 3. Keep `nextRevisionUrl` outside the signed text. Use null when there is no successor. The trusted public key is 32 raw Ed25519 bytes encoded as 64 lowercase hex characters. Pin it separately in the verifier.
 4. Frontend owns `verifyRevision(download, trustedPublicKey)` for the phone and offline tool. Return `valid`, `malformed`, `digest_mismatch` or `invalid_signature`. Also test a correction, a changed payload with a recomputed digest, a wrong key and malformed input.
 
-## Planned routes
+## Protected review
 
-These routes are outside the first milestone. Reviewer routes will require a verified Supabase session. Database roles map reviewers to the public catalogue and judges to the sandbox.
+Sign in with Supabase email and password. Send the session access token in `Authorization: Bearer <access_token>` on every review request. Send POST bodies as `application/json`. The server verifies the token at Supabase Auth and reads the role in Postgres. It ignores scope headers and query parameters. Strict request schemas reject extra body fields. Keep all review data out of shopper pages and shared caches. Treat source text as untrusted plain text.
 
-| Planned route | Contract |
-| --- | --- |
-| `GET /api/review` and `GET /api/review/{packId}` | List jobs and open a private draft in the reviewer's scope. |
-| `POST /api/review/{packId}/publish` | Send `PublishAction` with draft ID, expected revision, reason and five findings. |
-| `POST /api/review/{packId}/reject` | Send `RejectAction` with draft ID, expected revision and reason. |
-| `GET /api/revisions/{id}` | Return the original `SignedDownload` and its separate successor link. |
+| Route | Request | HTTP 200 response |
+| --- | --- | --- |
+| `GET /api/review` | No body | `ReviewQueue` |
+| `GET /api/review/{packId}` | Optional `?jobId={uuid}` | `ReviewDetail` |
+| `POST /api/review/{packId}/publish` | `PublishAction` | `ReviewDecision` with `status: "published"` |
+| `POST /api/review/{packId}/reject` | `RejectAction` | `ReviewDecision` with `status: "rejected"` |
 
-Each publish or reject decision will run in one transaction. Lock the pack first, then the job. Check scope, draft ownership and open status. Compare `latest_revision_id IS NOT DISTINCT FROM expected_revision`, with null for the first publication. Return HTTP 409 and the current revision on a stale decision. Publication must insert the signed revision, change the current pointer and close the job together. Roll back on failure. Rejection must preserve the current card.
+The four routes return HTTP 401 for a missing or invalid session and 403 for a missing role or another scope's pack. An unknown pack or unavailable job returns 404. Invalid input returns 400. Storage or signing failure returns 503 with `{"error":"storage_unavailable"}`. Reload the detail before retrying a failed request. The existing public reviewer retry route still returns 202 on success.
+
+### Queue
+
+Use `ReviewQueue.parse` on this example response to `GET /api/review`. Use `item.pack.id` in the detail and decision paths. Show "Judge sandbox" when `scope` is `sandbox`. Do not offer live retries or public downloads there.
+
+```json
+{
+  "scope": "public",
+  "items": [
+    {
+      "pack": {
+        "barcode": "0012345678905",
+        "brand": "Fictional Orchard",
+        "id": "10000000-0000-4000-8000-000000000001",
+        "market": "MY",
+        "name": "Example tea",
+        "size": "20 sachets",
+        "unitType": "retail_pack",
+        "variant": "Plain"
+      },
+      "expectedRevision": null,
+      "job": {
+        "jobId": "30000000-0000-4000-8000-000000000001",
+        "status": "awaiting_review",
+        "createdAt": "2026-12-12T23:55:00.000Z",
+        "draftId": "40000000-0000-4000-8000-000000000001"
+      }
+    }
+  ]
+}
+```
+
+The queue includes open jobs and published cards available for correction. A card without research has `job: null`. Use `job.status` to distinguish pending work, research in progress, failures and drafts ready for review. The queue omits rejected packs without a published card.
+
+### Private draft
+
+This is the response to `GET /api/review/10000000-0000-4000-8000-000000000001`. The default detail shows the active job or latest closed job. Add `?jobId=30000000-0000-4000-8000-000000000001` to reopen that job after resubmission. The pack fields describe the current pack record.
+
+```json
+{
+  "scope": "public",
+  "pack": {
+    "barcode": "0012345678905",
+    "brand": "Fictional Orchard",
+    "id": "10000000-0000-4000-8000-000000000001",
+    "market": "MY",
+    "name": "Example tea",
+    "size": "20 sachets",
+    "unitType": "retail_pack",
+    "variant": "Plain"
+  },
+  "expectedRevision": null,
+  "job": {
+    "jobId": "30000000-0000-4000-8000-000000000001",
+    "status": "awaiting_review",
+    "createdAt": "2026-12-12T23:55:00.000Z",
+    "draftId": "40000000-0000-4000-8000-000000000001"
+  },
+  "draft": {
+    "draftOrigin": "ai_draft",
+    "sources": [
+      {
+        "id": "s1",
+        "title": "Example tea",
+        "publisher": "Fictional Orchard",
+        "url": "https://example.org/tea",
+        "domain": "example.org",
+        "sourceRole": "manufacturer",
+        "retrievedOn": "2026-12-13",
+        "query": "Example tea Malaysia",
+        "fetchedText": "We pack Example tea in Malaysia. This is fictional evidence."
+      }
+    ],
+    "rows": [
+      {"topic": "certification", "proposedStatus": "Not checked", "reason": "No matching issuer record found.", "mismatchFlags": []},
+      {"topic": "sourcing", "proposedStatus": "Manufacturer claim", "statement": "The supplier says it packs this tea in Malaysia.", "sourceId": "s1", "passage": "We pack Example tea in Malaysia.", "scope": "Packing location only", "checkedOn": "2026-12-13", "reviewDueOn": "2027-06-01", "expiresOn": "2027-12-01", "mismatchFlags": []},
+      {"topic": "wages", "proposedStatus": "Not checked", "reason": "No facility audit found.", "mismatchFlags": []},
+      {"topic": "financing", "proposedStatus": "Not checked", "reason": "Parent company unresolved.", "mismatchFlags": []},
+      {"topic": "campaign", "proposedStatus": "Not checked", "reason": "No campaign list checked.", "mismatchFlags": []}
+    ]
+  },
+  "failure": null,
+  "rejectionReason": null,
+  "currentRevision": null
+}
+```
+
+Match each `sourceId` to `draft.sources[].id`. Compare `passage` with `fetchedText` and show `mismatchFlags`. A job without a draft has `draft: null` and `job.draftId: null`. A failed job has a private `failure` such as `{"ok":false,"code":"timeout","reason":"Research timed out."}`. Use its `jobId` for retry. Only a reviewer can see `rejectionReason`.
+
+### First publication
+
+For `awaiting_review`, send this body to `POST /api/review/10000000-0000-4000-8000-000000000001/publish`. Copy `job.draftId` and `expectedRevision` from the detail. The human reviewer supplies five final findings. Copy only the public source fields. Omit `freshness`, private evidence and review notes. The server accepts an omitted or null first reason. It discards a first approval note sent by older clients.
+
+```json
+{
+  "draftId": "40000000-0000-4000-8000-000000000001",
+  "expectedRevision": null,
+  "findings": [
+    {
+      "reason": "No matching issuer record found.",
+      "status": "Not checked",
+      "topic": "certification"
+    },
+    {
+      "source": {
+        "checkedOn": "2026-12-13",
+        "expiresOn": "2027-12-01",
+        "publisher": "Fictional Orchard",
+        "reviewDueOn": "2027-06-01",
+        "scope": "Packing location only",
+        "searchSteps": [
+          "Open the tea listing."
+        ],
+        "url": "https://example.org/tea"
+      },
+      "statement": "The supplier says it packs this tea in Malaysia.",
+      "status": "Manufacturer claim",
+      "topic": "sourcing"
+    },
+    {
+      "reason": "No facility audit found.",
+      "status": "Not checked",
+      "topic": "wages"
+    },
+    {
+      "reason": "Parent company unresolved.",
+      "status": "Not checked",
+      "topic": "financing"
+    },
+    {
+      "reason": "No campaign list checked.",
+      "status": "Not checked",
+      "topic": "campaign"
+    }
+  ]
+}
+```
+
+The response identifies the new revision.
+
+```json
+{"status":"published","revisionId":"20000000-0000-4000-8000-000000000001"}
+```
+
+Refresh the detail after success. A public reviewer can also open `GET /api/lookup?packId=10000000-0000-4000-8000-000000000001`. Use its `revisionId` for the public download.
+
+### Correction
+
+Open the published pack with the same detail route. Start with `currentRevision.findings`. The complete `currentRevision` follows the `Revision` schema without freshness labels. Send the edited findings to the same publish route with `draftId: null`, the returned `expectedRevision` and a nonempty public reason. No new job or provider call is necessary. If a separate open follow-up draft exists, send its ID to decide that draft as part of the correction.
+
+```json
+{
+  "draftId": null,
+  "expectedRevision": "20000000-0000-4000-8000-000000000001",
+  "reason": "Clarified which pack the supplier statement covers.",
+  "findings": [
+    {
+      "reason": "No matching issuer record found.",
+      "status": "Not checked",
+      "topic": "certification"
+    },
+    {
+      "source": {
+        "checkedOn": "2026-12-13",
+        "expiresOn": "2027-12-01",
+        "publisher": "Fictional Orchard",
+        "reviewDueOn": "2027-06-01",
+        "scope": "Packing location for the 20 sachet pack only",
+        "searchSteps": [
+          "Open the tea listing."
+        ],
+        "url": "https://example.org/tea"
+      },
+      "statement": "The supplier says it packs this tea in Malaysia.",
+      "status": "Manufacturer claim",
+      "topic": "sourcing"
+    },
+    {
+      "reason": "No facility audit found.",
+      "status": "Not checked",
+      "topic": "wages"
+    },
+    {
+      "reason": "Parent company unresolved.",
+      "status": "Not checked",
+      "topic": "financing"
+    },
+    {
+      "reason": "No campaign list checked.",
+      "status": "Not checked",
+      "topic": "campaign"
+    }
+  ]
+}
+```
+
+The response identifies the correction.
+
+```json
+{"status":"published","revisionId":"20000000-0000-4000-8000-000000000002"}
+```
+
+### Rejection
+
+As an alternative to first publication, send this body to `POST /api/review/10000000-0000-4000-8000-000000000001/reject`. Use the actual base revision if a card already exists. The reason stays private. An existing card remains available.
+
+```json
+{
+  "draftId": "40000000-0000-4000-8000-000000000001",
+  "expectedRevision": null,
+  "reason": "The retrieved listing names a different size."
+}
+```
+
+The response confirms the decision.
+
+```json
+{"status":"rejected"}
+```
+
+### Stale edit
+
+A repeated decision, wrong draft, closed job or superseded revision returns HTTP 409. Parse the body with `ReviewConflict`. The identifier is null when no card exists. Reload the detail and ask the reviewer to compare changes before resubmitting.
+
+```json
+{"error":"conflict","currentRevision":"20000000-0000-4000-8000-000000000002"}
+```
+
+## Public signed download
+
+Fetch `GET /api/revisions/20000000-0000-4000-8000-000000000001` without authentication. Parse the envelope with `SignedDownload`. Hash the UTF-8 bytes of the returned `canonicalJson` string. Preserve those bytes when saving it. A missing, malformed or sandbox ID returns HTTP 404.
+
+This exact example uses the existing disposable [verifier fixture](tests/fixtures/fictional/signed.json) and its fictional publisher. The public server attributes new cards to `BuildGood`. The example shows the original after a correction. Before correction, `nextRevisionUrl` was null.
+
+```json
+{
+  "canonicalJson": "{\"correctionReason\":null,\"findings\":[{\"reason\":\"No matching issuer record found.\",\"status\":\"Not checked\",\"topic\":\"certification\"},{\"source\":{\"checkedOn\":\"2026-12-13\",\"expiresOn\":\"2027-12-01\",\"publisher\":\"Fictional Orchard\",\"reviewDueOn\":\"2027-06-01\",\"scope\":\"Packing location only\",\"searchSteps\":[\"Open the tea listing.\"],\"url\":\"https://example.org/tea\"},\"statement\":\"The supplier says it packs this tea in Malaysia.\",\"status\":\"Manufacturer claim\",\"topic\":\"sourcing\"},{\"reason\":\"No facility audit found.\",\"status\":\"Not checked\",\"topic\":\"wages\"},{\"reason\":\"Parent company unresolved.\",\"status\":\"Not checked\",\"topic\":\"financing\"},{\"reason\":\"No campaign list checked.\",\"status\":\"Not checked\",\"topic\":\"campaign\"}],\"pack\":{\"barcode\":\"0012345678905\",\"brand\":\"Fictional Orchard\",\"id\":\"10000000-0000-4000-8000-000000000001\",\"market\":\"MY\",\"name\":\"Example tea\",\"size\":\"20 sachets\",\"unitType\":\"retail_pack\",\"variant\":\"Plain\"},\"priorDigest\":null,\"publishedAt\":\"2026-12-13T00:00:00Z\",\"publisher\":\"Fictional test publisher\",\"revisionId\":\"20000000-0000-4000-8000-000000000001\",\"rubricVersion\":1,\"schemaVersion\":1}",
+  "digestHex": "fb6bf5ed05a023a6fbc9475f7d34cd369e04b989ed2d3d1998f6e6a01fefa9d6",
+  "signatureBase64": "IFhPqIwDz0ts5dnsI+cpUFqptiEZrxO05P47i0T49qdBoBpZLwsLKB5FcZWtSDfulZLuaqzl0nQgLh+gxAX2CA==",
+  "nextRevisionUrl": "/api/revisions/20000000-0000-4000-8000-000000000002"
+}
+```
+
+Follow `nextRevisionUrl` one correction at a time. It sits outside the signature. Each correction signs the preceding digest in `priorDigest`. The latest revision has no successor. Use lookup for expiry and review dates as of today.

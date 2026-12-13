@@ -1,5 +1,5 @@
 import "server-only";
-import { Examples, LookupResponse, Revision, type LookupQuery, type PublicSource } from "@/contracts";
+import { Examples, LookupResponse, Revision, SignedDownload, type LookupQuery, type PublicSource } from "@/contracts";
 import { query } from "./db";
 
 export function freshness(source: PublicSource, today: string) {
@@ -17,6 +17,22 @@ export async function examples() {
   const rows = await query(`select r.canonical_json::jsonb->'pack' as pack ${published}
     order by p.brand, p.name, p.size, p.id`);
   return Examples.parse({ examples: rows.map(row => row.pack) });
+}
+
+export async function downloadRevision(id: string) {
+  const [row] = await query(`
+    select r.canonical_json, r.digest_hex, r.signature, successor.id as next_id
+    from buildgood.revisions r
+    left join buildgood.revisions successor
+      on (successor.catalog_scope, successor.pack_id) = (r.catalog_scope, r.pack_id)
+      and successor.canonical_json::jsonb->>'priorDigest' = r.digest_hex
+    where r.id = $1 and r.catalog_scope = 'public'`, [id]);
+  if (!row) return null;
+  return SignedDownload.parse({
+    canonicalJson: row.canonical_json, digestHex: row.digest_hex,
+    signatureBase64: row.signature.toString("base64"),
+    nextRevisionUrl: row.next_id ? "/api/revisions/" + row.next_id : null,
+  });
 }
 
 export async function lookup(input: LookupQuery): Promise<LookupResponse> {

@@ -105,7 +105,11 @@ export type WorkerResult = z.infer<typeof WorkerResult>;
 export type ResearchPack = (pack: PackIdentity) => Promise<WorkerResult>;
 
 const decision = { draftId: id, expectedRevision: id.nullable() };
-export const PublishAction = z.strictObject({ ...decision, findings: Findings, reason: text });
+export const PublishAction = z.union([
+  // Accept the original approval note, but never sign it as a correction.
+  z.strictObject({ draftId: id, expectedRevision: z.null(), findings: Findings, reason: text.nullish() }),
+  z.strictObject({ draftId: id.nullable(), expectedRevision: id, findings: Findings, reason: text }),
+]);
 export type PublishAction = z.infer<typeof PublishAction>;
 export const RejectAction = z.strictObject({ ...decision, reason: text });
 export type RejectAction = z.infer<typeof RejectAction>;
@@ -118,10 +122,35 @@ export const Revision = z.strictObject({
   schemaVersion: z.literal(1), rubricVersion: z.literal(1), revisionId: id,
   pack: Pack, findings: Findings, publisher: label, publishedAt: z.iso.datetime(),
   correctionReason: text.nullable(), priorDigest: hex32.nullable(),
-});
+}).refine(r => (r.priorDigest === null) === (r.correctionReason === null),
+  "Only corrections have a reason and a prior digest");
 export type Revision = z.infer<typeof Revision>;
 export const SignedDownload = z.strictObject({
   canonicalJson: z.string().min(1), digestHex: hex32, signatureBase64: z.base64().length(88).endsWith("=="),
   nextRevisionUrl: z.string().regex(/^\/api\/revisions\/[a-f0-9-]{36}$/).nullable(),
 });
 export type SignedDownload = z.infer<typeof SignedDownload>;
+
+const scope = z.enum(["public", "sandbox"]);
+const reviewItem = z.strictObject({
+  pack: Pack, expectedRevision: id.nullable(),
+  job: z.strictObject({
+    jobId: id, status: z.union([open, z.literal("published"), z.literal("rejected")]),
+    createdAt: z.iso.datetime(), draftId: id.nullable(),
+  }).nullable(),
+});
+export const ReviewQueue = z.strictObject({ scope, items: z.array(reviewItem) });
+export type ReviewQueue = z.infer<typeof ReviewQueue>;
+export const ReviewDetail = reviewItem.extend({
+  scope, draft: ResearchDraft.nullable(),
+  failure: z.strictObject({ ok: z.literal(false), code: label, reason: text }).nullable(),
+  rejectionReason: text.nullable(), currentRevision: Revision.nullable(),
+});
+export type ReviewDetail = z.infer<typeof ReviewDetail>;
+export const ReviewDecision = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("published"), revisionId: id }),
+  z.strictObject({ status: z.literal("rejected") }),
+]);
+export type ReviewDecision = z.infer<typeof ReviewDecision>;
+export const ReviewConflict = z.strictObject({ error: z.literal("conflict"), currentRevision: id.nullable() });
+export type ReviewConflict = z.infer<typeof ReviewConflict>;
