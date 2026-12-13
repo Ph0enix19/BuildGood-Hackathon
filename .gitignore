@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.vercel/
+out/
+coverage/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+private/
+supabase/.temp/
+.DS_Store
+Thumbs.db
