@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "next dev",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "frontend:preview": "npm --prefix frontend run preview",
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",

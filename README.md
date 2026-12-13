@@ -6,6 +6,17 @@
 
 ## Start here
 
+### Run the frontend by itself
+
+The Vite app in `frontend/` runs independently; you do not need to start or connect the backend to test the UI. First open a terminal in the project root—the directory containing this `README.md`, `package.json`, and `frontend/` (in this checkout, `BuildGood-Hackathon`, not its parent `repo`). With Node.js 22 and pnpm 10 installed, run:
+
+```bash
+corepack pnpm@10.34.3 --dir frontend install
+npm run frontend:dev
+```
+
+Open `http://localhost:5173`. Vite serves the frontend directly and reloads the page as you edit its source. To check a production build, run `npm run frontend:build`; to preview that build locally, run `npm run frontend:preview`. See the [frontend README](frontend/README.md) for routes and more details.
+
 | Owner | First 30 minutes | Owns through submission | Done when |
 | --- | --- | --- | --- |
 | 1. Frontend | Build the card and draft review screen against [sample data](INTERFACES.md). | Own scan and manual entry, request progress, reviewer dashboard, history, the independent verifier, phone tests and recording. | A reviewer can compare a draft with its source, edit or reject it and publish without a developer. The verifier rejects an edited download. |
