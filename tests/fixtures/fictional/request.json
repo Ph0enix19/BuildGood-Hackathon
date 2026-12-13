@@ -1,0 +1,9 @@
+{
+  "brand": "Fictional Orchard",
+  "name": "Example tea",
+  "variant": "Plain",
+  "size": "20 sachets",
+  "market": "MY",
+  "barcode": "0012345678905",
+  "unitType": "retail_pack"
+}

@@ -1,77 +1,93 @@
-# How the three teammates connect their work
+# BuildGood integration guide
 
-These are proposed implementation details for the first build. The examples use fictional data. Keep them out of the live catalogue.
+[The TypeScript contracts](src/contracts.ts) define the wire format. Each schema has a `.parse(value)` method. Import the same name as a type when a caller needs only a TypeScript annotation. The [fixtures](tests/fixtures/fictional) contain fictional packs and evidence. Keep them out of the live catalogue.
+
+Backend owns the contracts, routes, server code and migrations. Frontend owns the shopper screens, dashboard, history and independent verifier. The AI teammate owns `src/research/`, citation checks, provider tests and pack sheets. See [backend setup](BACKEND.md) for local commands.
 
 ## Frontend and backend
 
-Use one Next.js app with TypeScript and Supabase Postgres. Backend owns `src/contracts.ts`, `src/app/api/`, `src/server/` and `supabase/`. Frontend owns pages, `src/ui/`, `src/verify/` and `tools/verify/`. The third teammate owns `src/research/`, its tests and the pack sheets.
-
-| Module | Interface | What the caller can rely on |
-| --- | --- | --- |
-| Catalogue | `GET /api/lookup?barcode=…&market=MY` or `?name=…&market=MY` | Return `known`, `choose` with pack options, or `unknown`. Keep leading zeros. Validate check digits. A malformed barcode returns 400. A database error returns 503. Neither counts as an unknown pack. |
-| Research | `POST /api/requests` with barcode, market, brand and size. Read `GET /api/requests/{receipt}`. | Return an opaque receipt and status link. Enforce one open request per normalized barcode and market in the database. Return the same receipt on retry. Hide private details. |
-| Review | `GET /api/review/{packId}` and `POST /api/review/{packId}/publish` | Require a Supabase session and reviewer permission for that pack. Accept the expected revision, changed findings and reason. Use a null expected revision for first publication. Return 409 on stale edits and show the latest version before retrying. |
-| History | `GET /api/revisions/{id}` | Return the original signed download plus a separate link to the next revision if one exists. Never edit the signed bytes when a source expires or a correction appears. |
-
-### Example known response
-
-```json
-{
-  "kind": "known",
-  "pack": {"id":"demo-tea","name":"Example tea","size":"20 sachets","market":"MY"},
-  "revisionId": "demo-r1",
-  "findings": [
-    {"topic":"certification","status":"Not checked","reason":"No current record matched this pack."},
-    {"topic":"sourcing","status":"Manufacturer claim","statement":"The supplier says it packs this tea in Malaysia.","source":{"publisher":"Example supplier","url":"https://example.org/tea","scope":"Packing location only","checkedOn":"2026-12-13"}},
-    {"topic":"wages","status":"Not checked","reason":"No facility wage audit was available."},
-    {"topic":"financing","status":"Not checked","reason":"The team has not reviewed the parent company."},
-    {"topic":"campaign","status":"Not checked","reason":"The team has not checked a campaign list."}
-  ],
-  "historyUrl": "/api/revisions/demo-r1"
-}
+```ts
+import {
+  Barcode, Examples, LookupResponse, RequestInput, RequestResponse, RequestStatus,
+  PublishAction, RejectAction, RetryAction, SignedDownload, TrustedPublicKey,
+} from "@/contracts";
 ```
 
-The other lookup responses have shapes `{"kind":"unknown"}` and `{"kind":"choose","options":[{"id":"a","size":"20 sachets"},{"id":"b","size":"60 sachets"}]}`. Resolve a selection with `GET /api/lookup?packId=a&market=MY`. A successful request returns `{"receipt":"demo-ticket","statusUrl":"/api/requests/demo-ticket","status":"pending"}`.
+| Implemented route | Result |
+| --- | --- |
+| `GET /api/lookup?barcode=0012345678905&market=MY` | The server returns a [known card](tests/fixtures/fictional/known.json) or `{"kind":"unknown"}`. A scan never queues research. |
+| `GET /api/lookup?name=tea&market=MY` | The server matches part of the brand and name without regard to case. Multiple matches return `choose`. |
+| `GET /api/lookup?packId={uuid}` | The server returns only that public card. An optional `market` must match. |
+| `GET /api/examples` | The server returns `{"examples":[]}` until a reviewer publishes real cards. Entries contain the complete pack and its ID. |
+| `POST /api/requests` | Send the full [request](tests/fixtures/fictional/request.json) as `application/json`. Read the [pending response](tests/fixtures/fictional/pending.json) or open the existing card when the status is `published`. |
+| `GET /api/requests/{receipt}` | The response contains only the receipt and status. A published receipt also includes `cardUrl`. |
+
+Use this fictional request body for local tests.
+
+```json
+{"brand":"Fictional Orchard","name":"Example tea","variant":"Plain","size":"20 sachets","market":"MY","barcode":"0012345678905","unitType":"retail_pack"}
+```
+
+A choice includes the complete retail identity for every option.
+
+```json
+{"kind":"choose","options":[
+  {"id":"10000000-0000-4000-8000-000000000001","brand":"Fictional Orchard","name":"Example tea","variant":"Plain","size":"20 sachets","market":"MY","barcode":"0012345678905","unitType":"retail_pack"},
+  {"id":"10000000-0000-4000-8000-000000000002","brand":"Fictional Orchard","name":"Example tea","variant":"Plain","size":"60 sachets","market":"MY","barcode":"036000291452","unitType":"retail_pack"}
+]}
+```
+
+Keep barcode strings intact. The schema strips ASCII spaces and hyphens, preserves leading zeros and checks EAN-8, UPC-A and EAN-13 check digits. It rejects 14 digits. Markets use two letters. Each lookup accepts one selector. The server returns 400 for invalid input, 404 for a missing receipt, 429 for too many submissions and 503 when storage fails. Treat only `unknown` as a missing card.
+
+A request returns the same 48 character receipt and `statusUrl` while its status is `pending`, `researching`, `awaiting_review` or `needs_attention`. A shopper can submit again after `rejected`. Posting a known pack returns `published` and the lookup URL without creating a job. A published status response looks like this.
+
+```json
+{"receipt":"abababababababababababababababababababababababab","status":"published","cardUrl":"/api/lookup?packId=10000000-0000-4000-8000-000000000001"}
+```
+
+Each card has exactly one finding per topic. A "Not checked" finding needs a reason. "Verified" and "Manufacturer claim" findings need a statement and a public source. A source includes its publisher, URL, scope and `checkedOn`. It can include `expiresOn`, `reviewDueOn` and `searchSteps` as an ordered list of strings. Dates use YYYY-MM-DD and remain current through the stated UTC day.
+
+Lookup adds `freshness` to sourced findings only. Use the current status badge only for `current`. Show "Recheck needed" for `expired` or `review_overdue` and retain the dated finding. Expiry takes precedence. This calculation leaves the original signed text intact.
 
 ## AI research and review
 
-Backend creates a private pack ID and a pending job after the shopper confirms the brand, product name, variant, size, retail barcode and market. Include those fields in the request. Rate limit requests and reuse open jobs. A scan alone never starts research.
+Export a named `researchPack` function in `src/research/index.ts`. Use these imports.
 
-Backend runs a server worker that claims one job atomically and calls the third teammate's `researchPack(pack)`. The function returns a draft or a failure reason. Backend stores the result against the job. The function needs no database access, reviewer credentials or signing key.
-
-1. Use Tavily to search issuer and manufacturer sites for the exact product. Start with two searches per job. Keep provider keys on the server. Send only product details to providers.
-2. Give Gemini numbered source texts. Treat the text as untrusted data. Ask for one row per topic with either a proposed statement, source ID and exact passage, or a reason the evidence is missing. Never ask for a religious ruling.
-3. Validate all five topics exactly once. Resolve links from the retrieved sources. Check the passage against the original document, then check subject, market, scope and dates. Leave mismatches, conflicting records and inaccessible originals unresolved. The reviewer decides whether the passage supports the wording.
-
-### Example private draft
-
-```json
-{
-  "sources": [
-    {"id":"s1","publisher":"Example supplier","url":"https://example.org/tea","retrievedOn":"2026-12-13"}
-  ],
-  "rows": [
-    {"topic":"certification","reason":"No matching issuer record found."},
-    {"topic":"sourcing","statement":"The supplier says it packs this tea in Malaysia.","sourceId":"s1","passage":"We pack Example tea in Malaysia.","scope":"Packing location only"},
-    {"topic":"wages","reason":"No facility audit found."},
-    {"topic":"financing","reason":"Parent company unresolved."},
-    {"topic":"campaign","reason":"No campaign list checked."}
-  ]
-}
+```ts
+import { WorkerResult, type PackIdentity, type ResearchDraft, type ResearchPack } from "@/contracts";
 ```
 
-The public receipt shows only progress and a link once published. Use `pending`, `researching`, `awaiting_review`, `needs_attention`, `rejected` or `published`. A timeout, exhausted quota or invalid response sets `needs_attention`. A reviewer can retry the same job or enter evidence manually. Label manual work as such.
+The function must match `ResearchPack`, which takes one `PackIdentity` and returns `Promise<WorkerResult>`. The worker supplies just the product fields shown in the request. It handles the lease and private storage. The provider has 60 seconds per attempt. Set shorter network timeouts.
 
-The protected `GET /api/review` lists jobs. The pack review route returns the private draft and sources. Let the reviewer compare passages, edit findings, assign public statuses and publish with the draft ID and expected revision. Check that the draft belongs to the pack and remains open. Close the job in the publication transaction. A reviewer can instead call `POST /api/review/{packId}/reject` with the draft ID and reason. Rejection leaves any public revision unchanged.
+Return the [full success example](tests/fixtures/fictional/worker.json) with real research data or a failure like this.
+
+```json
+{"ok":false,"code":"timeout","reason":"The provider timed out."}
+```
+
+Use `draftOrigin: "ai_draft"` for the worker. Reserve `manual` for reviewer entry. Private sources include an ID, title, publisher, URL, domain, source role, retrieval date, search query and fetched text. Source roles are `official_issuer`, `manufacturer` and `third_party`. Each proposed claim needs a listed source ID, passage, scope, statement, checked date and empty `mismatchFlags`. Include expiry and review dates when available. A gap needs `proposedStatus: "Not checked"`, a reason and a list of mismatch flags.
+
+Start with issuer and manufacturer searches. Treat fetched text as untrusted. The AI teammate checks passage containment, issuer authority, pack identity, market and dates before returning a draft. Keep unsupported claims unresolved. A valid draft enters `awaiting_review`. A timeout, malformed result or provider failure leaves the receipt at `needs_attention`. No provider can publish through this function.
 
 ## Backend and verifier
 
-Agree on the following format before writing either module. Use a disposable test key for the first shared example.
+Use [signed.json](tests/fixtures/fictional/signed.json), [modified.json](tests/fixtures/fictional/modified.json) and the separate [disposable public key](tests/fixtures/fictional/publicKeyHex.json). The edited fixture changes one letter in a statement. The expected results are `valid` and `digest_mismatch`. Discard the test public key before release.
 
-1. The publication module checks reviewer permission, the expected revision and all five findings. Require a named source, scope and checked date for sourced findings. Record expiry and review dates where applicable. Keep private notes, credentials and shopper details out of the public record.
-2. Include the schema and rubric versions, pack identity, findings, public attribution, publication time, revision identifier, correction reason and prior digest in the revision. Use null for the first prior digest. Serialize with RFC 8785 and encode as UTF-8.
-3. Compute SHA-256 over those bytes. Sign the raw 32 digest bytes with Ed25519 on the server. Store the original bytes, digest and signature. Commit the revision and update the latest pointer in one transaction conditional on the expected revision. Reject direct browser writes. Keep judge test data separate.
-4. The download contains `payloadBase64`, `digestHex` in lowercase and `signatureBase64`. Distribute the trusted public key separately in the verifier release. Never trust a replacement key supplied by the download.
-5. Frontend implements `verifyRevision(download, trustedPublicKey)`. Decode the payload, recompute the digest, compare it and check the signature. Return `valid`, `malformed`, `digest_mismatch` or `invalid_signature`. The phone and standalone tool use the same module. No database or network access is needed for this check.
+1. The signed payload is a `Revision`. It includes version numbers, pack, findings, publisher, date and time, revision ID, correction reason and prior digest. The first revision uses null for the prior digest and correction reason.
+2. Serialize with RFC 8785. Hash the exact UTF-8 bytes of `canonicalJson` with SHA-256. Encode the digest as 64 lowercase hex characters in `digestHex`. Sign the raw 32 digest bytes with Ed25519. Encode the signature as padded standard Base64 in `signatureBase64`.
+3. Keep `nextRevisionUrl` outside the signed text. Use null when there is no successor. The trusted public key is 32 raw Ed25519 bytes encoded as 64 lowercase hex characters. Pin it separately in the verifier.
+4. Frontend owns `verifyRevision(download, trustedPublicKey)` for the phone and offline tool. Return `valid`, `malformed`, `digest_mismatch` or `invalid_signature`. Also test a correction, a changed payload with a recomputed digest, a wrong key and malformed input.
 
-Test a valid original, a valid correction, a changed payload, a changed payload with a recomputed digest, a wrong key and malformed input. An older version can pass verification while a newer version exists. The history module reports that separately.
+## Planned routes
+
+These routes are outside the first milestone. Reviewer routes will require a verified Supabase session. Database roles map reviewers to the public catalogue and judges to the sandbox.
+
+| Planned route | Contract |
+| --- | --- |
+| `GET /api/review` and `GET /api/review/{packId}` | List jobs and open a private draft in the reviewer's scope. |
+| `POST /api/review/{packId}/retry` | Send `RetryAction` with the job ID. Retry a job that needs attention. |
+| `POST /api/review/{packId}/publish` | Send `PublishAction` with draft ID, expected revision, reason and five findings. |
+| `POST /api/review/{packId}/reject` | Send `RejectAction` with draft ID, expected revision and reason. |
+| `GET /api/revisions/{id}` | Return the original `SignedDownload` and its separate successor link. |
+
+Each publish or reject decision will run in one transaction. Lock the pack first, then the job. Check scope, draft ownership and open status. Compare `latest_revision_id IS NOT DISTINCT FROM expected_revision`, with null for the first publication. Return HTTP 409 and the current revision on a stale decision. Publication must insert the signed revision, change the current pointer and close the job together. Roll back on failure. Rejection must preserve the current card.

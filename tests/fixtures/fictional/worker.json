@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "draft": {
+    "draftOrigin": "ai_draft",
+    "sources": [
+      {
+        "id": "s1",
+        "title": "Example tea",
+        "publisher": "Fictional Orchard",
+        "url": "https://example.org/tea",
+        "domain": "example.org",
+        "sourceRole": "manufacturer",
+        "retrievedOn": "2026-12-13",
+        "query": "Example tea Malaysia",
+        "fetchedText": "We pack Example tea in Malaysia. This is fictional evidence."
+      }
+    ],
+    "rows": [
+      {
+        "topic": "certification",
+        "proposedStatus": "Not checked",
+        "reason": "No matching issuer record found.",
+        "mismatchFlags": []
+      },
+      {
+        "topic": "sourcing",
+        "proposedStatus": "Manufacturer claim",
+        "statement": "The supplier says it packs this tea in Malaysia.",
+        "sourceId": "s1",
+        "passage": "We pack Example tea in Malaysia.",
+        "scope": "Packing location only",
+        "checkedOn": "2026-12-13",
+        "reviewDueOn": "2027-06-01",
+        "expiresOn": "2027-12-01",
+        "mismatchFlags": []
+      },
+      {
+        "topic": "wages",
+        "proposedStatus": "Not checked",
+        "reason": "No facility audit found.",
+        "mismatchFlags": []
+      },
+      {
+        "topic": "financing",
+        "proposedStatus": "Not checked",
+        "reason": "Parent company unresolved.",
+        "mismatchFlags": []
+      },
+      {
+        "topic": "campaign",
+        "proposedStatus": "Not checked",
+        "reason": "No campaign list checked.",
+        "mismatchFlags": []
+      }
+    ]
+  }
+}
