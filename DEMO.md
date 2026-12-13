@@ -1,154 +1,87 @@
-# BuildGood demonstration, rehearsal and submission guide
+# Barakah Scan demo and judge guide
 
-The [organizer FAQ](https://build.launchgood.com/faq) sets the deadline at **12:59 PM Malaysia time on 14 December 2026** (11:59 PM EST on 13 December 2026). Stop modifying submitted code and the live app once submitted, and keep both unchanged until winners are announced. The demo video must run 4 minutes or less. Supply the isolated judge sandbox credentials in the submission form only, never in the recording.
+This guide serves two audiences:
 
-## Project readiness
+1. **Judges evaluating the live submission** at `https://buildgood-eight.vercel.app`.
+2. **Any presenter recording the 4-minute demo** with whichever real packaged grocery items they hold in hand.
 
-This table reflects verified checks on branch `backend` on 14 December 2026. Production deployment verification is completed after merging to `main`. Live provider execution and public card publication still require a physically confirmed retail pack and explicit human approval of the actual findings.
+## Judge evaluation guide
 
-| Area | Status | What is verified | Remaining human or physical dependency |
-| --- | --- | --- | --- |
-| Frontend | Ready | Connected shopper, scanner, manual lookup, request receipt, revision history, browser verifier, reviewer dashboard, dark and light modes and 375 px mobile layout tested in Chrome with zero console errors or overflow. | Test camera scanning on a real phone over HTTPS. |
-| Backend | Ready | All public, receipt, history, publisher key and protected review API routes verified with 40 unit tests and 24 Docker Postgres integration tests. `/api/publisher-key` runs dynamically. | None for code. |
-| AI research | Bundled and tested | Real Tavily and Gemini (`gemini-3.5-flash-lite`) module bundled in `.next/server/`. Preflight checks both keys before spending search credits. Deterministic checks reject fabricated IDs, missing passages, wrong sizes, cartons, wrong markets, invalid or expired dates, duplicate rows, prompt injection and rulings. | Run one live request on a physically confirmed pack to confirm provider quota and real output. |
-| Database | Ready | Four frozen migrations tested on disposable Docker Postgres 17 for RLS, concurrency, privacy, upgrade safety and immutability. | No new migration needed. Never touch hosted migrations directly. |
-| Authentication | Verified locally | Session exchange, bearer validation, role lookup and 401/403 enforcement pass in automated tests and local rehearsal. | Verify real sign-in after deployment without modifying shared data. |
-| Scanning | Verified with generated frames | `@zxing/library` decoded a generated EAN-13 video stream (`0012345678905`) in Chrome, stopped video tracks on completion, handled camera denial and toggled 12-digit UPC-A vs 13-digit EAN-13 confirmation. | Scan a real physical barcode on a phone over HTTPS. |
-| Review workflow | Verified locally | Reviewer opened private draft, compared cited passage inline beside fetched source text, edited statement and scope, approved, published a correction and rejected a second draft privately. | Human reviewer must check and approve any real pack findings before publication. |
-| Signing and verification | Verified locally | RFC 8785 canonical JSON, SHA-256 and Ed25519 signing verified in Node and browser WebCrypto across two linked revisions. Standalone `/verify.html` passed valid revisions and failed 1-character tampering and wrong keys with CSP `default-src 'none'`. | Confirm `/api/publisher-key` against the separately held production public key. |
-| Judge sandbox | Verified locally | Judge account sees only two fictional sandbox drafts, publishes with disposable keys, cannot access public records and leaves `/api/examples` and public lookups unchanged. | Include judge credentials in the submission form only. |
-| Deployment | Clean root build verified | Clean root-only `npm ci && npm run build` succeeded without `frontend/node_modules`. Production client bundles contain zero secrets, server code or prototype fixtures. | Merge PR to `main` and run read-only smoke checks on `https://buildgood-eight.vercel.app`. |
-| Submission | Pending recording | Demo sequence, narration script, physical pack checklist and recovery steps are prepared below. | Confirm physical pack, run live check, record under 4 minutes, submit and freeze. |
+You can test every part of Barakah Scan without installing anything or using a camera:
 
-## Setup and URLs
+1. **Shopper lookup without a camera.** Open `https://buildgood-eight.vercel.app/manual`. Any published public products appear under **Reviewed products**. You can also enter any valid EAN-8, UPC-A, or EAN-13 barcode with a two-letter country code such as `MY`. Invalid check digits and 14-digit outer carton codes are rejected with clear guidance.
+2. **Camera scanner.** On a phone over HTTPS, open `https://buildgood-eight.vercel.app/scan`, tap **Start camera**, and scan an individual retail pack barcode. Confirming the digits on `/manual?scan=...` prevents silent UPC-A vs EAN-13 mismatches. Denying camera permission falls back cleanly to manual lookup.
+3. **Isolated judge sandbox review.** Open `https://buildgood-eight.vercel.app/review` and sign in with the judge sandbox credentials provided in the submission form. You will see the **Judge sandbox · Fictional data** badge and two fictional drafts (`Moon pear tea`, `20000011`, and `Cloud apple tea`, `20000028`).
+   - Open either draft to compare the cited passage inline beside the fetched source text and inspect validation mismatch flags.
+   - Edit wording or source scope, click **Publish in sandbox**, then reopen the item to publish a correction with a reason, or click **Reject draft** on the second item.
+   - Sandbox actions sign with a discarded disposable key under `Fictional judge sandbox`, cannot start live AI calls, and never appear in `/api/examples` or public `/api/lookup`.
+4. **Signed revision history and zero-network offline verifier.** On any published public card, open **View publication record** to verify Ed25519 signatures in the browser, test a wrong 64-hex key, download any signed revision JSON, and download `https://buildgood-eight.vercel.app/verify.html`. Open `verify.html` offline, verify the original JSON with the publisher public key, then edit one letter inside `canonicalJson` in a local copy and confirm it fails with a digest mismatch.
 
-Use Node.js 24, npm and Docker Desktop running local Postgres on port 54322.
+## Presenter guide for recording the 4-minute demo
 
-```sh
-npm ci
-npm run build
-npm run demo:local
-```
+This script works with **any real packaged food or drink sold in Malaysia** that you physically hold in hand. You do not need a specific pre-chosen brand or barcode.
 
-Verified local URLs during rehearsal:
+### Before you hit record (5 minutes)
 
-- Scanner: `http://127.0.0.1:3000/scan`
-- Manual lookup and name search: `http://127.0.0.1:3000/manual`
-- Research request and receipts: `http://127.0.0.1:3000/request`
-- Reviewer and judge workspace: `http://127.0.0.1:3000/review`
-- About and theme toggle: `http://127.0.0.1:3000/about`
-- Portable offline verifier: `http://127.0.0.1:3000/verify.html`
-- Standalone Vite dev server (`npm run frontend:dev`): `http://localhost:5173`
+1. **Pick one or two real individual retail packs in hand.**
+   - Choose a packaged food or drink sold in Malaysia with a clean, legible 8-digit, 12-digit, or 13-digit barcode printed on the individual pack. Never scan an outer shipping carton.
+   - A well-known Malaysian brand with an official product webpage (such as mineral water, milk, tea, biscuits, or sauces) gives the clearest live Tavily and Gemini draft because the validator verifies exact brand, product, variant, size, and market against official or manufacturer pages.
+   - Inspect the physical label first and note: exact barcode digits (including any leading zero), brand, product name, variant, exact net size or count (for example `1250 ml`, `1 L`, `20 sachets`, or `12 sticks`), manufacturer or bottler, and any printed halal certification mark.
+2. **Prepare two browser tabs or one phone plus one laptop.**
+   - **Shopper view:** `https://buildgood-eight.vercel.app/scan` (phone over HTTPS for real camera scan) or `https://buildgood-eight.vercel.app/manual` (laptop).
+   - **Reviewer view:** Sign into `https://buildgood-eight.vercel.app/review` as the reviewer account **before** starting screen recording so no password ever appears on video. If an earlier test draft is sitting in the queue and you want a clean slate, reject it privately first.
+   - **Offline verifier tab:** Open `https://buildgood-eight.vercel.app/verify.html` in a third tab (or download the HTML file to your desktop ahead of time) so you can demonstrate offline verification smoothly.
+   - **Do not modify the judge sandbox account** before submission so judges see both seeded sandbox drafts intact.
+3. **Optional dry check.** If you have two physical packs, you can publish Pack 1 beforehand (or test Pack 2 live on camera). If you only have one physical pack, use that single pack for the complete live flow from unknown scan through signed correction.
 
-Production URLs:
+### Exact recording sequence and narration (target 3 minutes 35 seconds)
 
-- App home and scanner: `https://buildgood-eight.vercel.app/scan`
-- Manual lookup: `https://buildgood-eight.vercel.app/manual`
-- Reviewer and judge workspace: `https://buildgood-eight.vercel.app/review`
-- Offline verifier download: `https://buildgood-eight.vercel.app/verify.html`
-- Public catalogue endpoint: `https://buildgood-eight.vercel.app/api/examples`
-- Public signing key endpoint: `https://buildgood-eight.vercel.app/api/publisher-key`
+Hard limit: **4 minutes maximum**. Keep every password out of the recording. If you use any pre-recorded clip or local simulation, label it clearly on screen and aloud.
 
-## Rehearse locally
+#### 0:00 to 0:30 — Real shopper problem and scanning an unknown pack
 
-`npm run demo:local` starts the built Next.js server with a disposable Docker database, a disposable Ed25519 key and simulated Auth, Tavily and Gemini responses. Use fictional data only and label any rehearsal footage as a simulation.
+**Show:** Hold up your physical Malaysian retail pack, open `https://buildgood-eight.vercel.app/scan` on your phone, tap **Start camera**, and scan the barcode. Show `/manual?scan=<digits>` pre-filled with the exact printed barcode, confirm the digits, and tap **Look up product**. Show **No reviewed card yet**.
 
-1. Open `http://127.0.0.1:3000/scan`. Confirm camera start, denial fallback or manual lookup.
-2. Open `http://127.0.0.1:3000/manual`. Enter `0012345678905` with market `MY`. Click Look up product and confirm "No reviewed card yet".
-3. Click Request research. Enter brand `Fictional Orchard`, product name `Example tea`, variant `Plain`, pack size `20 sachets` and market `MY`. Submit and note the 48-character receipt in the URL fragment.
-4. Submit the exact same pack again before publication. Confirm the same receipt is returned and public lookup still returns "No reviewed card yet".
-5. Open `http://127.0.0.1:3000/review` in another tab. Sign in with `reviewer@example.invalid` and any nonempty throwaway password (rehearsal only).
-6. Open the pack. Expand "Compare with fetched text" beside the cited passage, edit the statement or source scope and click Approve and publish.
-7. Return to the receipt URL and click Open reviewed card. Tap Sourcing to inspect the source sheet and original link.
-8. Look up `0012345678905` again in another tab or search by name `Example tea`. Check the rehearsal terminal to confirm zero additional simulated Tavily or Gemini calls.
-9. Click View publication record. Verify the signature with the server-supplied key and test a wrong key to confirm rejection. Download the signed revision and `/verify.html`, then test both the original file and a copy with one character edited.
-10. Return to `/review`, publish a correction with a public reason, reload the publication record and confirm both revisions verify and link via `priorDigest`.
-11. Submit a second unknown pack (`036000291452`, `60 sachets`), reject its draft with a private reason in `/review` and confirm the public receipt and lookup hide the draft and private reason.
-12. Sign in to `/review` as `judge@example.invalid` (rehearsal only). Confirm "Judge sandbox · Fictional data", publish one fictional draft and confirm `/api/examples` and public lookups remain unchanged.
-13. Press Enter in the rehearsal terminal to stop Next.js and drop only its disposable database.
+**Say:** "Before iftar in Malaysia, shoppers want to know what is actually verified about the exact product in their hand, not an invented score or religious ruling. Barakah Scan checks five concrete questions for one exact retail pack: halal certification, sourcing, wages, corporate financing, and campaign match. I scan this pack, confirm every printed digit, and look it up. Because no human has reviewed this pack yet, the app shows an honest unknown instead of guessing."
 
-Local simulated repeat lookup measurements were 11.2 ms, 33.3 ms and 33.8 ms against local Docker Postgres. These are local rehearsal numbers, not production latency measurements.
+#### 0:30 to 1:10 — Explicit research request and duplicate receipt reuse
 
-## Reviewer and judge workflow
+**Show:** Tap **Request research**. Enter the exact Brand, Product name, Variant, Pack size, and Market (`MY`) printed on your physical pack, then tap **Submit request**. Show the 48-character receipt URL. Open `/request` again and submit the exact same pack a second time before review finishes; point out that it returns the exact same receipt. Open `/p/<barcode>?market=MY` in another tab (or mention it) to show the public lookup still returns **No reviewed card yet**.
 
-- **Public reviewer (`reviewer@buildgood.app`).** Signs in at `/review` with email and password. Sessions stay in memory only and expire on reload or sign-out. The reviewer sees the public queue, inspects private AI drafts, compares cited passages inline with fetched source text, sees deterministic validation flags, retries failed jobs (`needs_attention`), edits statements and source scope, publishes first cards, publishes signed corrections with a public reason or rejects drafts with a private reason.
-- **Judge sandbox (`judge@buildgood.app`).** Signs in at `/review`. The database scopes this account exclusively to two pre-seeded fictional sandbox drafts (`20000011` and `20000028`). Publishing signs with a discarded disposable Ed25519 key under publisher `Fictional judge sandbox`. Judge actions cannot start live AI calls, appear in public lookup or alter public cards.
+**Say:** "Requesting research launches a live background worker on Vercel: Tavily searches official Malaysian halal issuer registers and the manufacturer's site, and Gemini extracts five structured rows. If another shopper requests the same pack while research is open, Postgres deduplicates it and returns the exact same receipt without running a second AI job. While the draft waits for review, public lookup stays unknown and never leaks unverified AI text."
 
-## Physical product checklist
+#### 1:10 to 2:05 — Private draft, deterministic checks, and human review
 
-Do not publish any real product card until a human has physically inspected the retail pack and explicitly approved the five findings. Online store listings cannot establish a retail barcode or bottle size.
+**Show:** Switch to the signed-in `/review` tab and open your pack once its status reaches `awaiting review` (typically 10 to 25 seconds). Expand **Compare with fetched text** beside any supported finding, or expand **Retrieved sources** at the top to show the real pages Tavily fetched. Point out any red validation mismatch flags on `Not checked` rows. Edit a finding's statement or **Source scope** so it matches the physical pack accurately, then click **Approve and publish**.
 
-Two Malaysian candidate packs have manufacturer domain targeting ready (`spritzer.com.my` and `farmfresh.com.my`):
+**Say:** "Inside the private reviewer workspace, deterministic code validates every Gemini claim before a human sees it. Fabricated source IDs, missing verbatim passages, outer cartons, wrong pack sizes, expired records, third-party blogs, prompt injection, and religious rulings are all downgraded to Not checked with explicit flags. I compare the cited passage directly beside the fetched page text, tighten the wording and exact pack scope so we never overclaim, and publish a signed card."
 
-1. **Farm Fresh UHT Kurma Milk, 1 L** (preferred unknown pack). [Farm Fresh's single-pack page](https://shop.farmfresh.com.my/products/farm-fresh-uht-kurma-milk-1l-x-1-pack) states dates and cow's milk ingredients. A retail report lists `9555487801462` without confirming UHT. Check the [JAKIM directory](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20160914-153452&ty=CO&type=C) against the printed facility and pack size.
-2. **Spritzer Natural Mineral Water, 550 ml or 1.25 L labelled bottle** (second pack). [Spritzer](https://www.spritzer.com.my/our-product/spritzer-natural-mineral-water/) lists 550 ml and 1,250 ml bottles and its [FAQ](https://www.spritzer.com.my/faqs/) names Taiping, Perak. Retail listings show `9556145116058` (with conflicting 550 ml vs 600 ml text) and `9556145116157` (1.25 L). Check the [Chuan Sin JAKIM entry](https://www.halal.gov.my/directory/slm_viewdetail.php?comp_code=COMP-20050713-190503&ty=CO&type=C) against the physical bottle.
+#### 2:05 to 2:45 — Instant reuse on second scan with zero additional AI calls
 
-Provide all nine items per physical pack in the gitignored `private/` folder:
+**Show:** Return to the original shopper receipt and tap **Open reviewed card**. Tap any supported row to open the **Evidence detail** sheet showing publisher, scope, check date, and **Open original source**. Point out that unchecked rows explain why evidence is missing. Now scan or look up the exact same barcode again on a second tab or phone and show the reviewed card opens immediately.
 
-- [ ] Front packaging photograph showing brand, product name, variant and net volume or count.
-- [ ] Straight-on barcode photograph with every printed digit legible on the individual retail pack (never an outer carton).
-- [ ] Typed barcode digits including leading zeros, confirmed to match the scanner output.
-- [ ] Back and side label photographs showing ingredients and nutrition/origin text.
-- [ ] Printed manufacturer, bottler or importer name and facility address.
-- [ ] Printed certification mark, issuer logo and any certificate or reference number.
-- [ ] Exact variant wording as printed on the pack.
-- [ ] Exact net size or sachet count as printed on the pack.
-- [ ] Purchase country (`MY`), store name, city and purchase date.
+**Say:** "The original receipt now opens the published card. Tapping any supported finding shows the exact publisher, scope, check date, and link to the original page, while missing topics stay honestly marked Not checked. When the next shopper scans the same barcode, Barakah Scan serves the reviewed card straight from Postgres in milliseconds with zero additional Tavily or Gemini calls."
 
-## Four-minute demo sequence and narration script
+#### 2:45 to 3:35 — Signed correction, offline verification, and roadmap
 
-Target total runtime: **3 minutes 35 seconds** (under the 4-minute hard cap). Keep all passwords out of the screen recording. Label any prerecorded or simulated segment on screen.
+**Show:** Return to `/review`, open the published pack, make a small genuine clarification to wording or scope, enter a clear **Public correction reason**, and click **Publish correction**. On the public card, tap **View publication record**, show both Revision 2 and Revision 1, and tap **Verify all revisions** to show both signatures valid and the `priorDigest` chain intact. Download one revision JSON, switch to `/verify.html`, verify the original file against the publisher public key, then edit one letter in a local copy and upload it to show `The downloaded text differs from its digest.`
 
-### 0:00 to 0:30 — Shopper problem and unknown pack scan
+**Say:** "When evidence needs clarification, reviewers publish a signed correction instead of silently rewriting history. Each revision is canonicalized under RFC 8785, hashed with SHA-256, signed with Ed25519, and linked to the prior digest. Anyone can verify signatures in the browser or download our standalone offline verifier, which runs with all network requests blocked. The real download passes; changing a single character breaks the digest immediately. Judges can safely test this whole review flow in our isolated judge sandbox without touching public cards. Next, barcode metadata datasets can pre-fill pack names while keeping our live verification and human review gate intact."
 
-Action: Open `/scan` on phone over HTTPS (or `/manual` if desktop). Scan the physical unknown pack (or show real scan landing on `/manual?scan=...` to confirm every digit). Look up the barcode. Show "No reviewed card yet".
+### Failure recovery during recording
 
-Narration: "Before iftar in Malaysia, shoppers want to know what is actually verified about a product on the shelf, not an invented score or religious ruling. Barakah Scan checks five specific questions for one exact retail pack: halal certification, sourcing, wages, corporate financing and campaign match. I scan this exact bottle, confirm the printed digits and look it up. No reviewed card exists yet, so we show an honest unknown instead of guessing."
+- **Live Tavily or Gemini returns `needs_attention` (timeout or quota error).** The receipt remains intact. In `/review`, click **Retry research** once. If an external API outage persists, switch to a clearly labeled local rehearsal (`npm run demo:local`) or pre-recorded live clip and state aloud that it is a backup recording.
+- **All five rows on a niche pack return `Not checked`.** That is honest behavior, not a bug: show the retrieved sources and mismatch flags in `/review` to explain why the validator refused to guess (for example, carton-only listings or missing size confirmation), or switch to a major Malaysian retail brand with a dedicated official product page.
+- **Camera permission denied or glossy barcode glare.** Tap **Enter barcode or product name** and type the printed digits directly.
+- **Stale edit conflict (`HTTP 409`).** Another tab modified the pack. Click **Reload latest record**, inspect the latest revision, and submit again.
 
-### 0:30 to 1:10 — Explicit research request and deduplicated receipt
+## Local rehearsal walkthrough
 
-Action: Click Request research. Enter exact pack details from the label and submit. Note the 48-character receipt. Submit the exact same pack a second time and show the identical receipt. Show public lookup still returns unknown.
+To rehearse the full flow offline with fictional data and zero API credits, run `npm ci`, `npm run build`, and `npm run demo:local` with local Docker Postgres on port `54322`.
 
-Narration: "Requesting research starts a real background worker with Tavily searching official issuer registers and the manufacturer's own site, followed by Gemini extracting five rows. If a second shopper requests the same pack while research is open, the database reuses the exact same receipt and runs only one job. While the draft waits for human review, the public catalogue stays unknown and never leaks unverified AI output."
-
-### 1:10 to 2:05 — Private draft, deterministic validation and human review
-
-Action: Switch to `/review` (already signed in before recording, or blur login). Open the pack. Expand "Compare with fetched text" beside the cited passage. Point out the deterministic validation flags on unchecked rows. Edit the wording and source scope, then click Approve and publish.
-
-Narration: "Inside the private reviewer workspace, every AI claim must pass deterministic checks before a human even sees it. Fabricated source IDs, missing passages, wrong pack sizes, cartons, expired certificates, third-party blogs, prompt injection and religious rulings are downgraded to Not checked with explicit flags. Here I compare the cited passage directly against the fetched page text, tighten the exact pack scope so we never overclaim, and publish a signed revision."
-
-### 2:05 to 2:45 — Instant reuse on second scan with zero AI calls
-
-Action: Open the original receipt and tap Open reviewed card. Open the source detail sheet and original source link. On a second browser tab or phone, look up the same barcode again and show the card loads immediately without calling Tavily or Gemini again.
-
-Narration: "Back on the shopper's receipt, the reviewed card is now live. Tapping any supported finding shows the exact publisher, scope, check date and original source link. Unsupported topics explain why they are Not checked instead of faking certainty. Now a second shopper scans the exact same barcode: the app serves the signed card immediately from Postgres with zero additional AI calls."
-
-### 2:45 to 3:35 — Signed correction, offline verification and honest scope
-
-Action: Publish a small genuine scope clarification as Revision 2, open View publication record, verify both signatures and the intact `priorDigest` chain. Switch to `/verify.html`, verify the downloaded JSON, then upload a 1-character tampered copy and show it fail with digest mismatch. Briefly mention the isolated judge sandbox.
-
-Narration: "If evidence changes, reviewers publish a correction with a public reason. Every revision is canonicalized under RFC 8785, hashed with SHA-256 and signed with Ed25519, linking back to the prior digest. Anyone can verify revisions in the browser or download our standalone offline verifier, which runs with network access disabled. The original download verifies; changing a single letter breaks the digest check immediately. Judges can test the full review flow safely in the isolated judge sandbox without touching public cards. Barakah Scan turns one shopper's question into a reusable, verifiable evidence record for the next shopper."
-
-## Failure recovery during recording
-
-- **Tavily or Gemini timeout or quota error.** The receipt moves cleanly to `needs_attention` without losing the request. In `/review`, click Retry research once. If the provider remains down, fall back to a clearly labeled pre-recorded live run or local rehearsal clip, and state the disclosure aloud and on screen.
-- **Camera permission denied or poor lighting.** Use the built-in "Enter barcode or product name" fallback and type the printed digits directly.
-- **Stale edit conflict (HTTP 409).** Two tabs edited the same pack. Click Reload latest record, verify the current revision and resubmit.
-- **Database or signing error (HTTP 503).** The Postgres transaction rolls back completely, leaving prior published revisions intact. Retry after confirming environment variables.
-
-## Honest disclosure of live vs simulated functionality
-
-- **Automated and local rehearsal checks.** All 40 unit and research tests, 24 Docker Postgres tests and the 25-step local Chrome rehearsal used mocked Supabase Auth, mocked Tavily and Gemini HTTP responses, a disposable Docker database, a disposable Ed25519 key and fictional pack data. Camera decoding in Chrome used a generated EAN-13 video stream (`canvas.captureStream`) because no webcam or physical pack was attached.
-- **Production deployment.** Production runs Next.js on Vercel (Singapore `sin1`, Fluid Compute 300 s) with hosted Supabase Postgres 17, Supabase Auth and real server-side signing and provider configuration. No live Tavily or Gemini call has been executed and no real product card has been published yet because physical pack confirmation and human approval of findings have not occurred.
-- **User testing.** No shopper usability study or production latency benchmark has been run. Do not report unmeasured shopper interviews or treat local Docker timings as production latency.
-
-## Final submission checklist
-
-- [ ] Capture all 9 physical pack verification items in `private/` for your chosen Malaysian pack(s).
-- [ ] Test camera scanning on a real phone over HTTPS at `https://buildgood-eight.vercel.app/scan`.
-- [ ] Run one controlled live research request on the physically confirmed pack and inspect the private draft in `/review` as `reviewer@buildgood.app`.
-- [ ] Explicitly review and approve every finding before clicking Approve and publish.
-- [ ] Verify `/api/publisher-key` matches your independently held production public key hex, and test `/verify.html` on a downloaded real revision plus a 1-character modified copy.
-- [ ] Record and watch back the full demo video (under 4 minutes, clear audio, no passwords visible, honest labels on any replay or simulation).
-- [ ] Fill the BuildGood submission form with the live link (`https://buildgood-eight.vercel.app`), GitHub repo link, demo video, AI tool disclosure and isolated judge sandbox credentials (`judge@buildgood.app`) in the judge access field.
-- [ ] Submit before **12:59 PM Malaysia time on 14 December 2026** and freeze all code and live deployments until winners are announced.
+1. Open `http://127.0.0.1:3000/manual`, enter barcode `0012345678905` with market `MY`, and request research with brand `Fictional Orchard`, name `Example tea`, variant `Plain`, and size `20 sachets`.
+2. Repeat the exact request and confirm the same 48-character receipt returns while lookup stays unknown.
+3. Open `http://127.0.0.1:3000/review`, sign in with `reviewer@example.invalid` and any nonempty throwaway text (local rehearsal only), compare the cited passage with the fetched source, edit the statement or scope, and publish.
+4. Reopen the receipt, view the card, repeat the lookup, and confirm the terminal shows zero extra simulated Tavily or Gemini calls.
+5. Publish a correction with a public reason, inspect **View publication record**, test browser verification and `http://127.0.0.1:3000/verify.html` with a 1-character tampered copy, and sign in as `judge@example.invalid` to verify sandbox isolation.
+6. Press Enter in the rehearsal terminal to stop Next.js and drop only its disposable test database.

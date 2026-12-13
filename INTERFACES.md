@@ -2,7 +2,7 @@
 
 [The TypeScript contracts](src/contracts.ts) define the wire format. Each schema has a `.parse(value)` method. Import the same name as a type when a caller needs only a TypeScript annotation. The [fixtures](tests/fixtures/fictional) contain fictional packs and evidence. Keep them out of the live catalogue.
 
-Backend owns the contracts, routes, server code and migrations. Frontend owns the shopper screens, dashboard, history and independent verifier. The AI teammate owns `src/research/`, citation checks, provider tests and pack sheets. See [backend setup](BACKEND.md) for local commands.
+Shared schemas, API routes, server modules, and database migrations live under `src/` and `supabase/migrations/`. Shopper screens, the reviewer workspace, revision history, and the independent verifier live under `frontend/src/`. The research pipeline, citation checks, and research tests live under `src/research/` and `tests/research/`. See [BACKEND.md](BACKEND.md) for local commands.
 
 ## Frontend and backend
 
@@ -74,7 +74,7 @@ Return the [full success example](tests/fixtures/fictional/worker.json) with rea
 
 Use `draftOrigin: "ai_draft"` for the worker. Reserve `manual` for reviewer entry. Private sources include an ID, title, publisher, URL, domain, source role, retrieval date, search query and fetched text. Source roles are `official_issuer`, `manufacturer` and `third_party`. Each proposed claim needs a listed source ID, passage, scope, statement, checked date and empty `mismatchFlags`. Include expiry and review dates when available. A gap needs `proposedStatus: "Not checked"`, a reason and a list of mismatch flags.
 
-Start with issuer and manufacturer searches. Treat fetched text as untrusted. The AI teammate checks passage containment, issuer authority, pack identity, market and dates before returning a draft. Keep unsupported claims unresolved. A valid draft enters `awaiting_review`. A timeout, malformed result or provider failure leaves the receipt at `needs_attention`. No provider can publish through this function.
+Start with issuer and manufacturer searches. Treat fetched text as untrusted. The research module checks passage containment, issuer authority, pack identity, market, and dates before returning a draft. Keep unsupported claims unresolved. A valid draft enters `awaiting_review`. A timeout, malformed result, or provider failure leaves the receipt at `needs_attention`. No provider can publish through this function.
 
 ## Backend and verifier
 

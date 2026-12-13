@@ -92,12 +92,14 @@ The seed migration creates two manual drafts with fictional names, passages and 
 
 Each sandbox publication uses a fresh disposable Ed25519 key and the publisher name `Fictional judge sandbox`. The server discards the key. The public key supplied to Frontend cannot authenticate those signatures. The judge can inspect the current revision through protected detail. Public downloads, receipts, examples and lookup exclude sandbox records. The public worker and retry endpoint cannot run sandbox research.
 
-## Deployment requirements
+## Deployment and migrations
 
-The backend owner applies these migrations in order before releasing the new routes. A push to `backend` can update the preview before the schema changes. Wait for both migrations before testing review on that preview.
+Four timestamped SQL migrations define the `buildgood` schema, worker callbacks, protected review transactions, and the two pre-seeded judge sandbox examples:
 
-1. [20261213090000_review_publication.sql](supabase/migrations/20261213090000_review_publication.sql) adds private rejection notes, review and successor indexes, scoped reads and atomic decisions.
-2. [20261213090100_judge_sandbox.sql](supabase/migrations/20261213090100_judge_sandbox.sql) inserts the two sandbox examples. It leaves Auth and reviewer assignments alone.
+1. [20261213050000_buildgood.sql](supabase/migrations/20261213050000_buildgood.sql) creates the private `buildgood` schema, tables, Row Level Security policies, lookup and submission RPCs, and worker lease functions.
+2. [20261213062500_research_callbacks.sql](supabase/migrations/20261213062500_research_callbacks.sql) adds targeted receipt claims and reviewer retry RPCs.
+3. [20261213090000_review_publication.sql](supabase/migrations/20261213090000_review_publication.sql) adds private rejection notes, review and successor indexes, scoped reads, and atomic publish/reject transactions.
+4. [20261213090100_judge_sandbox.sql](supabase/migrations/20261213090100_judge_sandbox.sql) seeds the two fictional judge sandbox drafts without altering Auth or reviewer assignments.
 
 ### Production safety review
 
@@ -148,4 +150,4 @@ Both earlier migrations are frozen and already applied. No new environment varia
 * Set `TRUSTED_CLIENT_IP_HEADER` on the web server only if the reverse proxy replaces that header with one verified IP address and blocks direct connections. Otherwise leave it empty. The database allows ten valid submissions per minute per hashed IP. Missing or invalid addresses share one limit.
 * Supply `TAVILY_API_KEY` and `GEMINI_API_KEY` as server secrets on Vercel. The build resolves `@buildgood/research` to `src/research/index.ts` when present. Otherwise it bundles a fallback that returns `provider_unavailable`. Rebuild after merging the provider. The worker allows 60 seconds per provider call. A stale attempt token cannot write a result.
 
-Keep the configured Supabase Auth settings and publisher secret. After deployment, the owner can check a public download with the separate frontend verifier and confirm judge isolation. Use the existing reviewer and judge accounts. Keep all credentials out of Git, logs and client bundles.
+Keep the configured Supabase Auth settings and publisher signing secret server-side. After deployment, verify public revision downloads against the independently held public key and confirm judge sandbox isolation. Keep all credentials out of Git, logs, and client bundles.
