@@ -1,21 +1,33 @@
 # BuildGood Moonshot team plan
 
-**AI research is a core requirement.** When an iftar shopper requests research on an unknown pack, Tavily finds sources and Gemini drafts five findings. A human reviewer checks the evidence and publishes a signed card. The next shopper can scan the same pack and see the reviewed findings.
+When an iftar shopper requests research on an unknown pack, Tavily finds sources and Gemini drafts findings. A reviewer checks the evidence and publishes a signed card. The next shopper can look up the same barcode without another research call. Camera decoding is still pending.
 
-**Status.** The first backend milestone runs locally with Next.js and Supabase Postgres. See the [local demo and setup](BACKEND.md) and [shared contracts](INTERFACES.md). The shopper screens, research provider, reviewer dashboard and publication flow still need integration. This plan takes priority over conflicting scope in the original proposals.
+The integrated Next.js app runs on port 3000. It connects Barakah Scan to the research worker, private review and signed cards. Read the [demo checks and team handoff](DEMO.md) before recording. The original build schedule below is historical.
 
 ## Start here
 
+### Run the complete rehearsal
+
+Use Node.js 24 and [local Docker Postgres](BACKEND.md#local-setup) on port 54322. Run these commands at the repository root in a checkout without hosted secrets.
+
+```sh
+npm ci
+npm run build
+npm run demo:local
+```
+
+Open [manual lookup](http://127.0.0.1:3000/manual). This command runs the production build with a fresh local test database, disposable signing key and simulated external services. Follow the [rehearsal steps](DEMO.md#rehearse-locally). Press Enter in the terminal to stop and discard the test database.
+
 ### Run the frontend by itself
 
-The Vite app in `frontend/` runs independently; you do not need to start or connect the backend to test the UI. First open a terminal in the project root—the directory containing this `README.md`, `package.json`, and `frontend/` (in this checkout, `BuildGood-Hackathon`, not its parent `repo`). With Node.js 22 and pnpm 10 installed, run:
+For frontend work, run the following commands at the repository root.
 
 ```bash
 corepack pnpm@10.34.3 --dir frontend install
 npm run frontend:dev
 ```
 
-Open `http://localhost:5173`. Vite serves the frontend directly and reloads the page as you edit its source. To check a production build, run `npm run frontend:build`; to preview that build locally, run `npm run frontend:preview`. See the [frontend README](frontend/README.md) for routes and more details.
+Open `http://localhost:5173`. Vite forwards API calls to port 3000. See the [frontend README](frontend/README.md) for the standalone design preview and connected routes.
 
 | Owner | First 30 minutes | Owns through submission | Done when |
 | --- | --- | --- | --- |

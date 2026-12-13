@@ -84,7 +84,9 @@ Use [signed.json](tests/fixtures/fictional/signed.json), [modified.json](tests/f
 
 ## Protected review
 
-Sign in with Supabase email and password. Send the session access token in `Authorization: Bearer <access_token>` on every review request. Send POST bodies as `application/json`. The server verifies the token at Supabase Auth and reads the role in Postgres. It ignores scope headers and query parameters. Strict request schemas reject extra body fields. Keep all review data out of shopper pages and shared caches. Treat source text as untrusted plain text.
+The browser posts only `email` and `password` as JSON to `POST /api/review/session`. The server exchanges them with Supabase Auth and returns only `access_token`. The reviewer screen keeps the token in memory. Reloading or leaving the workspace requires a new sign-in. No refresh token reaches the browser.
+
+Send `Authorization: Bearer <access_token>` on all queue, detail and decision requests. Send POST bodies as `application/json`. The server verifies the token at Supabase Auth and reads the role in Postgres. It ignores scope headers and query parameters. Strict request schemas reject extra body fields. Keep all review data out of shopper pages and shared caches. Treat source text as untrusted plain text.
 
 | Route | Request | HTTP 200 response |
 | --- | --- | --- |
